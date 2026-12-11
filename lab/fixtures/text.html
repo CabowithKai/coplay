@@ -26,8 +26,18 @@
   // 带 ?box=1：整页不滚，正文装在一个自己会滚的框里，开头一段长到选项正好落在窗口最底下（有的游戏就是这么排的），用来验选项会不会被那一条盖住
   const boxed = new URLSearchParams(location.search).has('box');
   if (boxed) {
-    document.body.style.cssText += 'height:100vh;overflow:hidden;display:flex;flex-direction:column;';
+    // 整页装在一个钉死的大框里（真游戏里见过）：框里面的正文照样会滚
+    const frame = document.createElement('div');
+    frame.style.cssText = 'position:fixed;inset:0;overflow:hidden;display:flex;flex-direction:column;';
+    document.body.prepend(frame);
+    frame.append(document.getElementById('side'), document.getElementById('story'));
     document.getElementById('story').style.cssText += 'flex:1;overflow-y:scroll;margin:0 auto;width:100%;box-sizing:border-box;';
+    // 再在右下角钉一个不跟着正文滚的按钮（真游戏里见过）：替她送正文的时候不能追着它送
+    const skip = document.createElement('a');
+    skip.id = 'skip';
+    skip.textContent = '跳过开场';
+    skip.style.cssText = 'position:fixed;bottom:20px;right:30px;font-size:14px;';
+    document.getElementById('story').append(skip);
   }
   const opening = boxed
     ? Array.from({ length: Math.max(6, Math.floor((window.innerHeight - 250) / 50)) }, (_, index) => `第 ${index + 1} 段：雨还在下，走廊长得看不到头。`) // 长到选项正好落在窗口最底下那一截

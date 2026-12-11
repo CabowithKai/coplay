@@ -340,13 +340,24 @@ export function pageEye(config) {
     return { lines, links: links.slice(0, 40) };
   }
 
-  // 她接下来要点的东西：正文里最后一个看得见的链接或按钮。
+  // 钉死在窗口上的东西（有的游戏在角上钉一个“跳过”“菜单”）：正文怎么滚它都不动，不算正文里的。
+  const stuck = new WeakSet(); // 送过一回、发现纹丝不动的，也记在这儿
+  // 只看它和装着它的那个滚动框之间有没有钉子：有的游戏把整页都装在一个钉死的大框里，框里面的正文照样会滚，那不算。
+  function pinned(element) {
+    for (let node = element; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.position === 'fixed') return true;
+      if (node !== element && (style.overflowY === 'auto' || style.overflowY === 'scroll') && node.clientHeight > 0) return false;
+    }
+    return false;
+  }
+  // 她接下来要点的东西：正文里最后一个看得见、会跟着正文滚的链接或按钮。
   function storyTail() {
     const column = document.querySelector('#passages, tw-story, #story, main, article') || document.body;
     let last = null;
     for (const element of column.querySelectorAll(CLICKABLE)) {
       const rect = element.getBoundingClientRect();
-      if (rect.width && rect.height) last = element;
+      if (rect.width && rect.height && !stuck.has(element) && !pinned(element)) last = element;
     }
     return last;
   }
@@ -361,6 +372,7 @@ export function pageEye(config) {
   // 新字冒出来以后，她要点的东西要是正好被压在底边的那一条盖住了，替她把正文往上送一截，刚好够它露出来
   // （底下垫出来的那一截就是留给这个用的）。还远在窗口底下的不管：那是她自己要往下读的。
   let revealUntil = 0; // 新字出来以后盯到什么时候：按钮常常比字晚一两秒才冒出来
+  let sentUp = null; // 上一回送的是谁、送之前它在哪儿
   function reveal() {
     if (window.top !== window || !window.__coplayStrip) return;
     const bar = window.__coplayStrip.rect();
@@ -370,6 +382,9 @@ export function pageEye(config) {
     const rect = tail.getBoundingClientRect();
     const over = rect.bottom - (bar.y - 12);
     if (over <= 0 || rect.top >= window.innerHeight) return;
+    // 上一回送过它，它却没挪窝：再送也是白送，只会把正文越送越远。记下来，以后不追它。
+    if (sentUp && sentUp.tail === tail && Math.abs(sentUp.bottom - rect.bottom) < 2) { stuck.add(tail); sentUp = null; return; }
+    sentUp = { tail, bottom: rect.bottom };
     const box = scrollerOf(tail);
     (box === document.body ? window : box).scrollBy({ top: over, behavior: 'smooth' });
   }

@@ -47,7 +47,7 @@ async function stage(script, { slow = 0 } = {}) {
     ask: async file => { marked.push(await readFile(file)); return '乙'; },
     sort: async page => {
       reads.push(page);
-      const story = page.links.filter(link => !['重新开始', '存档', '继续'].includes(link));
+      const story = page.links.filter(link => !['重新开始', '存档', '继续', '跳过开场'].includes(link));
       return { choices: story.length >= 2 ? story : [], call: false, why: '' };
     },
   });
@@ -361,6 +361,13 @@ async function writtenBox() {
     }));
     assert.ok(padding.box >= padding.strip, `垫底垫在正文滚动的那个框上（垫了 ${padding.box}，条高 ${Math.round(padding.strip)}）`);
     assert.equal(padding.body, 0, '整页不滚，就不垫整页');
+    await sleep(4000); // 右下角钉着一个不跟着正文滚的“跳过开场”：不能追着它一直送，把正文送出窗口
+    const after = await page.evaluate(() => ({
+      first: document.querySelector('#story p').getBoundingClientRect().bottom,
+      link: document.querySelector('#story a.choice').getBoundingClientRect().top,
+      strip: window.__coplayStrip.rect().y,
+    }));
+    assert.ok(after.link > 0 && after.link < after.strip, `送到选项露出来就停了，没有越送越远（选项在 ${Math.round(after.link)}，条顶 ${Math.round(after.strip)}）`);
     await page.getByText('跟他走').tap();
     await until(() => door.ledger.all().includes('她选了：跟他走'), '她点得着选项');
   } finally {
