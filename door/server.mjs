@@ -141,6 +141,8 @@ export async function createDoor({
   everyPages = 6, // 攒够几屏就叫他一次
   gapPages = 2, // 小跟班自己想叫的时候，离上次至少隔几屏
   waitMs = 20 * 60 * 1000, // 他等戳最多等多久，到点回一个空，让他重新来等
+  thinkMs = 90 * 1000, // 话交到他手里以后，那一条上的“他在想”最多亮多久
+  backMs = 20 * 1000, // 他说完话以后，给他多久回到门口接着蹲
   prefix = '', // 这扇门挂在别的地址底下的话（比如隧道只把 /coplay 这一截分给它），那一截写在这儿
   publicUrl = '', // 外面的人够得着这扇门的地址；不写就照来敲门的人用的地址算
   matches = DEFAULT_MATCHES, // 脚本在哪些网站上干活
@@ -181,7 +183,7 @@ export async function createDoor({
   let thinkTimer = null;
   function setThinking(on) {
     clearTimeout(thinkTimer);
-    if (on) thinkTimer = setTimeout(() => setThinking(false), 90_000);
+    if (on) thinkTimer = setTimeout(() => setThinking(false), thinkMs);
     if (thinking === on) return;
     thinking = on;
     stateSeq += 1;
@@ -285,12 +287,30 @@ export async function createDoor({
     }
   }
 
+  // 他蹲在门口接走一戳，要说完话才回得来。这段工夫里门口是空的，可他没走：新来的戳替他留着，不交给住在别处的那个。
+  // backBy 之前都当他还会回来；到点了他还没来，留着的那一戳才照“没人蹲”的办法送。
+  let backBy = 0;
+  let backTimer = null;
+  function expectBack(ms) {
+    backBy = Date.now() + ms;
+    clearTimeout(backTimer);
+    backTimer = setTimeout(() => {
+      backBy = 0;
+      if (poke && !waiter && lives) ring();
+    }, ms);
+    backTimer.unref?.();
+  }
+  function cameBack() {
+    backBy = 0;
+    clearTimeout(backTimer);
+  }
+
   // 戳他。reason 是小跟班的理由，said 是她亲口说的话；一戳还没送出去又来一戳，两样都留着一起送。
   async function raise(reason, said) {
     log(said === undefined ? `戳他：${reason}` : `她戳他：${said || '（没说话）'}`);
     poke = { reason: reason ?? poke?.reason, said: said ?? poke?.said };
     if (!waiter) {
-      if (lives) ring();
+      if (lives && Date.now() >= backBy) ring();
       return;
     }
     const { response, timer } = waiter;
@@ -298,6 +318,7 @@ export async function createDoor({
     clearTimeout(timer);
     reply(response, 200, await hand(poke));
     setThinking(true);
+    expectBack(thinkMs + backMs);
   }
 
   async function consider(fresh, call, why) {
@@ -357,7 +378,9 @@ export async function createDoor({
     const sorting = limit(() => sort({ text, links }, { ...eyes, context }))
       .catch(error => { log(`小跟班没分出选项来：${error.message || error}`); return { choices: [] }; });
     const done = commit.then(async () => {
-      const { choices, call, why } = await sorting;
+      const { choices: sorted, call, why } = await sorting;
+      // 只挑出一条来，那是唯一的一条路，不是选择：不记成选项，也不为它叫他。
+      const choices = sorted?.length > 1 ? sorted : [];
       // 按钮、链接自己的字（重新开始、存档、继续……）不算正文；其中是剧情选择的，挪到最后记成选项。
       // 并排的几个按钮会连成一行，所以看的是“这一行去掉所有按钮上的字以后还剩不剩东西”。
       const labels = links.map(flat).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -431,6 +454,7 @@ export async function createDoor({
     if (!text) throw Object.assign(new Error('没说话'), { status: 400 });
     setThinking(false);
     speak('him', text);
+    if (backBy) expectBack(backMs); // 他是从门口接了戳去说话的：话说完了，等他回来蹲
     return 'ok';
   }
 
@@ -461,9 +485,11 @@ export async function createDoor({
   }
 
   async function wait(request, response) {
+    cameBack();
     if (poke) {
       reply(response, 200, await hand(poke));
       setThinking(true);
+      expectBack(thinkMs + backMs);
       return undefined;
     }
     if (waiter) { // 只留最新来等的那一个

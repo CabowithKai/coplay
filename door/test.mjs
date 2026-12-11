@@ -250,6 +250,8 @@ async function elsewhere() {
   await new Promise(resolve => him.listen(0, '127.0.0.1', resolve));
   const { door, base, close } = await open({
     everyPages: 99,
+    thinkMs: 400,
+    backMs: 60,
     companion: { base: `http://127.0.0.1:${him.address().port}/v1/`, key: 'his-key', model: 'his-model' },
     extract: scripted([
       { lines: ['旁白：门响了。'] },
@@ -297,6 +299,16 @@ async function elsewhere() {
     await new Promise(resolve => setTimeout(resolve, 80));
     assert.equal(asked.length, 2, '有人在门口等的时候不重复叫');
 
+    // 他接了这一戳去说话，门口空着，可他没走：这当口新来的戳替他留着。
+    await send(`${base}/tell`, { method: 'POST', headers, body: '他还在说话呢' });
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.equal(asked.length, 2, '他接了戳还没回来的时候，新的戳不交给住在别处的那个');
+    assert.equal((await send(`${base}/say`, { method: 'POST', headers, body: '门口的回话' })).text, 'ok');
+    assert.match((await send(`${base}/wait`, { headers })).text, /【她说】他还在说话呢/, '他回到门口，留着的那一戳交给他');
+    assert.equal((await send(`${base}/say`, { method: 'POST', headers, body: '第二句' })).text, 'ok');
+    await new Promise(resolve => setTimeout(resolve, 150)); // 他说完第二句没再回来，过了留给他的那一小会儿
+    assert.equal(asked.length, 2);
+
     fail = true;
     await send(`${base}/tell`, { method: 'POST', headers, body: '这句会丢' });
     await new Promise(resolve => setTimeout(resolve, 120));
@@ -312,6 +324,19 @@ async function elsewhere() {
     const called = await send(`${base}/call`, { method: 'POST', headers, body: '快捷指令来的' });
     assert.equal(called.text, '回5', '走 /call 进来的，回话照旧交回去');
     assert.deepEqual((await hisWords(mark)).map(item => item.text), ['回5'], '也贴到那一条上');
+
+    // 他接了戳以后一去不回：留着的那一戳，到点了还是交给住在别处的那个。
+    const gone = send(`${base}/wait`, { headers });
+    await new Promise(resolve => setTimeout(resolve, 30));
+    await send(`${base}/tell`, { method: 'POST', headers, body: '接了就走' });
+    await gone;
+    const sent = asked.length;
+    const here = await lastSeq();
+    await send(`${base}/tell`, { method: 'POST', headers, body: '没人回来' });
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert.equal(asked.length, sent, '刚接走一戳，先替他留着');
+    assert.deepEqual((await hisWords(here)).map(item => item.text), [`回${sent + 1}`], '他一直没回来，到点了交给住在别处的那个');
+    assert.match(asked.at(-1).body.messages.at(-1).content, /【她说】没人回来/);
   } finally {
     await close();
     him.closeAllConnections();
@@ -444,14 +469,16 @@ async function readsText() {
   const answers = [
     { choices: ['跟他走', '转身就跑'], call: false, why: '' },
     { choices: [], call: true, why: '门关上了' },
+    { choices: ['推开那扇门'], call: false, why: '' },
   ];
+  const logs = [];
   const sort = async (page, options) => {
     asked.push({ page, options });
     const next = answers.shift();
     if (!next) throw new Error('小跟班罢工');
     return next;
   };
-  const { door, base, close } = await open({ everyPages: 99, sort });
+  const { door, base, close } = await open({ everyPages: 99, sort, log: line => logs.push(line) });
   try {
     const headers = { 'x-door-key': door.key };
     const read = body => send(`${base}/read`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -470,6 +497,11 @@ async function readsText() {
 
     await read({ text: '你刚迈出一步，身后的门自己关上了。\n继续', links: ['重新开始', '存档', '继续'] });
     assert.equal(door.ledger.all().at(-1), '你刚迈出一步，身后的门自己关上了。', '只有一条“继续”的不算选项，按钮上的字也不记');
+
+    await read({ text: '走廊尽头只有一扇门。\n推开那扇门', links: ['重新开始', '存档', '推开那扇门'] });
+    assert.equal(door.ledger.all().at(-1), '走廊尽头只有一扇门。', '小跟班只挑出一条来，那是唯一的一条路，不记成选项');
+    assert.doesNotMatch((await send(`${base}/status`, { headers })).text, /条选项在等她/, '也不算有选项在等她');
+    assert.equal(logs.filter(line => /戳他：出选项了/.test(line)).length, 1, '不为唯一的一条路叫他');
 
     const third = await read({ text: '（完）', links: ['重新开始'] });
     assert.equal(third.status, 200, '小跟班问不成，字照样记');
