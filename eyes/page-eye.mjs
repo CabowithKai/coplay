@@ -358,13 +358,20 @@ export function pageEye(config) {
     }
     return document.body;
   }
-  // 新字冒出来以后，她要点的东西要是被压在底边的那一条挡住了，替她把正文往上送一截（底下垫出来的那一截就是留给这个用的）。
+  // 新字冒出来以后，她要点的东西要是正好被压在底边的那一条盖住了，替她把正文往上送一截，刚好够它露出来
+  // （底下垫出来的那一截就是留给这个用的）。还远在窗口底下的不管：那是她自己要往下读的。
+  let revealUntil = 0; // 新字出来以后盯到什么时候：按钮常常比字晚一两秒才冒出来
   function reveal() {
     if (window.top !== window || !window.__coplayStrip) return;
     const bar = window.__coplayStrip.rect();
     if (!bar || bar.y < window.innerHeight / 2) return; // 那一条不在底边，挡不着
     const tail = storyTail();
-    if (tail && tail.getBoundingClientRect().bottom > bar.y - 12) tail.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (!tail) return;
+    const rect = tail.getBoundingClientRect();
+    const over = rect.bottom - (bar.y - 12);
+    if (over <= 0 || rect.top >= window.innerHeight) return;
+    const box = scrollerOf(tail);
+    (box === document.body ? window : box).scrollBy({ top: over, behavior: 'smooth' });
   }
 
   let known = new Set(); // 上回读的时候页面上有的那些行：只递新冒出来的
@@ -404,8 +411,8 @@ export function pageEye(config) {
         known = new Set(now.lines);
         if (fresh.length) {
           deliverText({ text: fresh.join('\n').slice(0, 6000), links: now.links });
+          revealUntil = Date.now() + 6000;
           setTimeout(reveal, 100);
-          setTimeout(reveal, 1400); // 底下那一截可能刚垫上，再送一回
         }
       } while (readAgain);
     } finally {
@@ -532,7 +539,9 @@ export function pageEye(config) {
       else if (textSide === 'top' && high && !low) textSide = 'bottom';
     }
     const need = on && textSide === 'bottom' ? stripHeight() + 20 : 0;
-    const box = need ? scrollerOf(storyTail()) : null;
+    // 垫在哪个框上：照她要点的那个东西找；这一刻页面上没有可点的（正在换页），就先不挪，免得正文跟着跳。
+    const tail = need ? storyTail() : null;
+    const box = !need ? null : tail ? scrollerOf(tail) : cushion && cushion.box.isConnected ? cushion.box : document.body;
     if (cushion && (cushion.box !== box || cushion.need !== need)) {
       cushion.box.style.paddingBottom = cushion.own;
       cushion = null;
@@ -543,6 +552,7 @@ export function pageEye(config) {
       box.style.paddingBottom = `${base + need}px`;
       cushion = { box, own, need };
     }
+    if (on && Date.now() < revealUntil) reveal();
   }, 1000);
   (async () => {
     let after = 0;
