@@ -46,6 +46,9 @@ async function basics() {
   const shoot = () => send(`${base}/snap`, { method: 'POST', headers, body: fakeImage });
   try {
     assert.equal((await send(`${base}/health`)).text, 'ok');
+    const relayed = await send(`${base}/relay`);
+    assert.equal(relayed.status, 200, '转手框不认钥匙，它只是一张空网页');
+    assert.match(relayed.text, /coplayRelay/);
     assert.equal((await send(`${base}/snap`, { method: 'POST', body: fakeImage })).status, 401, '没钥匙要拦住');
     assert.equal((await send(`${base}/snap?k=wrong`, { method: 'POST', body: fakeImage })).status, 401, '错钥匙要拦住');
     assert.equal((await send(`${base}/snap`, { method: 'POST', headers, body: Buffer.alloc(10) })).status, 400, '空图要退回');

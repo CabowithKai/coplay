@@ -26,7 +26,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { askAbout as realAsk, extract as realExtract, ownEnv, runQuiet, sortText as realSort } from '../eyes/extract.mjs';
-import { buildUserscript, DEFAULT_MATCHES } from '../eyes/page-eye.mjs';
+import { buildUserscript, DEFAULT_MATCHES, RELAY_PAGE } from '../eyes/page-eye.mjs';
 import { matchChoice, whichPrompt } from '../eyes/prompt.mjs';
 import { openLedger } from './ledger.mjs';
 
@@ -528,6 +528,12 @@ export async function createDoor({
     if (install) url.searchParams.set('k', decodeURIComponent(install[1]));
     try {
       if (request.method === 'GET' && url.pathname === '/health') return reply(response, 200, 'ok');
+      if (request.method === 'GET' && url.pathname === '/relay') {
+        // 转手框：不认钥匙（它只是一张空网页），钥匙在它替人转的每一个请求里。
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        response.end(RELAY_PAGE);
+        return undefined;
+      }
       if (!allowed(request, url)) return reply(response, 401, '钥匙不对');
       if (request.method === 'GET' && (install || url.pathname === '/coplay.user.js')) return userscript(request, response);
       if (request.method === 'POST' && url.pathname === '/snap') return reply(response, 200, await snap(request));

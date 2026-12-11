@@ -375,6 +375,49 @@ async function writtenBox() {
   }
 }
 
+// 第五场：网页给自己立了规矩，页面里的脚本不许往别的地址发东西——眼睛借小门自己的小框转手，字照样递得出、他的话照样取得回。
+async function walled() {
+  const { door, base, headers, reads, open, close } = await stage(() => []);
+  try {
+    const page = await open(`${fixture('text.html')}?wall=1`);
+    await until(() => reads.length === 1, '隔着网页的规矩，进门读的那一段也递到了', 20000);
+    assert.ok(await page.evaluate(() => Boolean(document.querySelector('iframe[src$="/relay"]'))), '直接发不出去，开了小门的转手框');
+    assert.deepEqual(door.ledger.all(), ['雨下了一整夜。', '管家站在楼梯口，没有让开的意思。', '选项：跟他走', '选项：转身就跑'], '转了一道手，字一个没少');
+    await fetch(`${base}/say`, { method: 'POST', headers, body: '墙挡不住我。' });
+    await until(async () => (await stripText(page)).includes('墙挡不住我。'), '他的话也隔着墙取回来了', 20000);
+    await page.getByText('转身就跑').tap();
+    await until(() => door.ledger.all().includes('她选了：转身就跑'), '她点的那一下也递到了');
+    const box = page.locator('#coplay-strip input');
+    await box.fill('我在墙这边');
+    await box.press('Enter');
+    await sleep(600);
+    assert.match(await (await fetch(`${base}/wait`, { headers })).text(), /【她说】我在墙这边/, '她在条上打的话也转得出去');
+  } finally {
+    await close();
+  }
+}
+
+// 易次元：电脑站见到触摸屏就不给开，脚本抢在它前头把触摸屏藏起来；手机站不动；它的页面不当成字的游戏去读。网站是假的，只借它的网址。
+async function disguised() {
+  const { reads, open, close } = await stage(() => []);
+  try {
+    const page = await open('about:blank');
+    const body = `<!doctype html><meta charset="utf-8"><body><script>document.body.dataset.touch = String(matchMedia('(pointer: coarse)').matches) + '/' + String(matchMedia('(hover: none)').matches) + '/' + String(matchMedia('(min-width: 1px)').matches);</script><p>简介和评论，很多很多字，足够二十个字以上了，这些都不是游戏里的话。</p></body>`;
+    // 让这个浏览器照触摸屏的样子答：指针是粗的、不能悬停
+    const wire = await page.context().newCDPSession(page);
+    await wire.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }] });
+    await page.context().route('https://avg.163.com/**', route => route.fulfill({ contentType: 'text/html; charset=utf-8', body }));
+    await page.goto('https://avg.163.com/game/detail/1');
+    assert.equal(await page.evaluate(() => document.body.dataset.touch), 'false/false/true', '易次元的电脑站上，它问“是不是触摸屏”都答不是，别的问法照实答');
+    await page.goto('https://avg.163.com/m/home');
+    assert.equal(await page.evaluate(() => document.body.dataset.touch), 'true/true/true', '手机站不动');
+    await sleep(3000);
+    assert.equal(reads.length, 0, '易次元的页面不当成字的游戏去读');
+  } finally {
+    await close();
+  }
+}
+
 function theScript() {
   const text = buildUserscript({ door: 'https://door.example/coplay', key: 'KEY123', matches: ['*://*.example.com/*'] });
   assert.match(text, /^\/\/ ==UserScript==\n/, '是一份脚本扩展认得的脚本');
@@ -397,3 +440,6 @@ await written();
 await writtenLow();
 await writtenBox();
 console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记；那一条压在窗口底边，底下有东西要点时自己挪到顶上，挪不了就替她把正文往上送）');
+await walled();
+await disguised();
+console.log('第五场：过（网页不许脚本往外发东西时，借小门的转手框照样递得出、取得回；易次元的电脑站上把触摸屏藏起来，它的页面不当成字的游戏读）');

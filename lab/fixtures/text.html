@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // 带 ?wall=1：这张网页给自己立一条规矩，页面里的脚本不许往别的地址发东西（只放行本机的内嵌框），用来验眼睛会不会借小门的小框转手
+  if (new URLSearchParams(location.search).has('wall')) {
+    const rule = document.createElement('meta');
+    rule.httpEquiv = 'Content-Security-Policy';
+    rule.content = "default-src 'self' 'unsafe-inline' data: blob:; frame-src http://127.0.0.1:*";
+    document.head.appendChild(rule);
+  }
+</script>
 <title>假的网页排版游戏</title>
 <style>
   body { margin: 0; background: #f6f1e7; color: #2a2622; font: 18px/1.8 "Songti SC", serif; }

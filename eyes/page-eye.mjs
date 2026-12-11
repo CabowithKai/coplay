@@ -15,8 +15,76 @@ export function pageEye(config) {
   const door = String(config.door || '').replace(/\/$/, '');
   const key = String(config.key || '');
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // 易次元的网页版（电脑站）见到触摸屏就不给开，只写一行“请前往APP阅读”。它是问浏览器“指针粗不粗、能不能悬停”来认的
+  // （matchMedia 的 pointer: coarse / hover: none），所以抢在它前头替浏览器答一句“不是”。别的问法照实答。
+  // 手机站（/m/ 开头的那些页）不动：那边本来就是给手指用的。
+  if (/(^|\.)avg\.163\.com$/i.test(location.hostname) && !/^\/m(\/|$)/.test(location.pathname)) {
+    try {
+      const ask = window.matchMedia.bind(window);
+      window.matchMedia = query => {
+        const answer = ask(query);
+        if (!/pointer:\s*coarse|hover:\s*none/i.test(String(query))) return answer;
+        return new Proxy(answer, { get: (real, name) => (name === 'matches' ? false : typeof real[name] === 'function' ? real[name].bind(real) : real[name]) });
+      };
+    } catch { /* 改不了就照它原来的样子 */ }
+  }
+
   // 一进门就把浏览器自己的 fetch 攥在手里：钥匙是放在请求头里递的，页面过后就算把 fetch 换成它自己的，也经不了它的手。
-  const send = window.fetch.bind(window);
+  const direct = window.fetch.bind(window);
+  // 有的网站给自己的网页定了规矩（CSP）：页面里的脚本不许往别的地址发东西，那样直接发是发不出去的。
+  // 退路：在页面上开一个小门自己的小框（网页的规矩管不到小框里面），东西交给它转手。直接发不成才走这条，走通了以后就一直走。
+  const doorOrigin = (() => { try { return new URL(door).origin; } catch { return ''; } })();
+  let relay = null;
+  let viaRelay = false;
+  function openRelay() {
+    if (relay && !relay.frame.isConnected) relay = null; // 页面把整张网页重写过，小框没了，重开
+    if (relay) return relay.ready;
+    const frame = document.createElement('iframe');
+    frame.src = `${door}/relay`;
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;left:-99px;top:0;width:10px;height:10px;border:0;opacity:0;pointer-events:none;';
+    const waiting = new Map();
+    let opened;
+    const ready = new Promise((resolve, reject) => { opened = resolve; setTimeout(() => reject(new Error('转手的小框没开起来')), 8000); });
+    const hear = event => {
+      if (event.source !== frame.contentWindow) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.coplayRelay === 0) { opened(); return; }
+      if (data.coplayRelay !== 2) return;
+      const one = waiting.get(data.id);
+      if (!one) return;
+      waiting.delete(data.id);
+      if (data.error) one.reject(new TypeError(data.error)); else one.resolve(data);
+    };
+    window.addEventListener('message', hear);
+    (document.body || document.documentElement).appendChild(frame);
+    const mine = { frame, waiting, ready, count: 0 };
+    relay = mine;
+    ready.catch(() => { window.removeEventListener('message', hear); frame.remove(); if (relay === mine) relay = null; });
+    return ready;
+  }
+  async function handOver(url, init) {
+    await openRelay();
+    const mine = relay;
+    const id = mine.count += 1;
+    const body = init.body instanceof Blob ? await init.body.arrayBuffer() : init.body;
+    const back = await new Promise((resolve, reject) => {
+      mine.waiting.set(id, { resolve, reject });
+      mine.frame.contentWindow.postMessage({ coplayRelay: 1, id, url, method: init.method || 'GET', headers: init.headers || {}, body }, doorOrigin);
+    });
+    // 回来的东西做成 fetch 回信的样子，这里用得着的只有这几样
+    return { ok: back.ok, status: back.status, text: async () => back.text, json: async () => JSON.parse(back.text) };
+  }
+  async function send(url, init = {}) {
+    if (!viaRelay) {
+      try { return await direct(url, init); } catch (error) { if (!doorOrigin || window.location.origin === doorOrigin) throw error; }
+    }
+    const answer = await handOver(url, init);
+    viaRelay = true;
+    return answer;
+  }
   const post = (where, body, type) => send(`${door}${where}`, { method: 'POST', headers: { 'x-door-key': key, 'content-type': type }, body });
 
   // 一、赶在游戏之前：以后凡是要 WebGL 画布的，都叫它画完别擦。经了我们手的画布记在 kept 里。
@@ -309,7 +377,8 @@ export function pageEye(config) {
 
   // 二之二、读字的眼睛。游戏要是拿网页一段一段码出来的（Twine、ink 这一类），这一层没有画布可抠，可字本来就写在网页里：直接读。
   // 只读游戏自己的页面：游戏站的店面（itch.io 上的那些页）不读；这一层只是个壳、游戏装在里面的内嵌框里，也不读。
-  const shopfront = /(^|\.)itch\.io$/i.test(location.hostname);
+  // 易次元整个站都不读：它的游戏全是画出来的，页面上的字是简介和评论。
+  const shopfront = /(^|\.)(itch\.io|avg\.163\.com)$/i.test(location.hostname);
   const CLICKABLE = 'a, button, [role="button"], [role="link"], tw-link, input[type="button"], input[type="submit"], [onclick]';
   const labelOf = element => String(element.innerText || element.value || '').replace(/\s+/g, ' ').trim();
   let textSeen = { at: 0, yes: false }; // 这一层是不是这种游戏，一秒钟里只判断一回（那一条挪位置的时候会来问得很勤）
@@ -604,8 +673,31 @@ export function pageScript(config) {
 })();`;
 }
 
+// 小门的转手框：眼睛所在的网页不许自己的脚本往别处发东西时，把要发的交到这儿，由这儿替它发给小门。只替小门自己这个地址转手。
+export const RELAY_PAGE = `<!doctype html>
+<meta charset="utf-8">
+<title>coplay</title>
+<script>
+addEventListener('message', async event => {
+  const ask = event.data;
+  if (!ask || ask.coplayRelay !== 1 || !event.source) return;
+  const back = answer => event.source.postMessage(Object.assign({ coplayRelay: 2, id: ask.id }, answer), '*');
+  try {
+    const target = new URL(String(ask.url || ''), location.href);
+    if (target.origin !== location.origin) throw new Error('只替小门自己转手');
+    const method = ask.method || 'GET';
+    const response = await fetch(target, { method, headers: ask.headers || {}, body: method === 'GET' ? undefined : ask.body });
+    back({ ok: response.ok, status: response.status, text: await response.text() });
+  } catch (error) {
+    back({ error: String((error && error.message) || error) });
+  }
+});
+parent.postMessage({ coplayRelay: 0 }, '*');
+</script>
+`;
+
 // 游戏站的网址写在这儿。游戏本体要是装在另一个域名的内嵌框里，那个域名也得写上。
-export const DEFAULT_MATCHES = ['*://*.itch.io/*', '*://*.itch.zone/*'];
+export const DEFAULT_MATCHES = ['*://*.itch.io/*', '*://*.itch.zone/*', '*://avg.163.com/*'];
 
 // 包成一份能装进脚本扩展的脚本。
 export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '一起玩' }) {
@@ -613,7 +705,7 @@ export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '
     '// ==UserScript==',
     `// @name        ${name}`,
     '// @description 在网页文字游戏旁边放一条：他看得见你玩到哪儿，把话说在你眼前',
-    '// @version     0.1.0',
+    '// @version     0.2.0',
     ...matches.map(match => `// @match       ${match}`),
     '// @run-at      document-start',
     '// @inject-into page',
