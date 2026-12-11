@@ -19,13 +19,14 @@ if (!key) {
 }
 
 const hours = Number(process.env.WAIT_HOURS) || 4;
+const slice = Number(process.env.WAIT_SLICE_MS) || 4 * 60_000; // 一口气等多久再松手重来（验收用得着把它调短）
 const until = Date.now() + hours * 3600_000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 while (Date.now() < until) {
   try {
-    // 小门自己最多让人等二十分钟，到点回一个空，那就再来等
-    const response = await fetch(`${door}/wait`, { headers: { 'x-door-key': key }, signal: AbortSignal.timeout(22 * 60_000) });
+    // Node 自带的 fetch 等回话最多等五分钟，所以每隔几分钟松一次手，再接着等。没人接的那一戳小门会留着，不会丢。
+    const response = await fetch(`${door}/wait`, { headers: { 'x-door-key': key }, signal: AbortSignal.timeout(slice) });
     if (response.status === 401) {
       console.error('钥匙不对');
       process.exit(2);
@@ -36,11 +37,12 @@ while (Date.now() < until) {
       process.exit(0);
     }
   } catch (error) {
-    if (error.name !== 'TimeoutError') {
+    const gaveUp = error.name === 'TimeoutError' || error.name === 'AbortError' || error.cause?.code === 'UND_ERR_HEADERS_TIMEOUT';
+    if (!gaveUp) {
       console.error(`（小门没应：${error.cause?.code || error.message}）`);
       process.exit(1);
     }
   }
-  await sleep(2000);
+  await sleep(500);
 }
 console.log(`（蹲了 ${hours} 个小时没人戳，先撤了）`);
