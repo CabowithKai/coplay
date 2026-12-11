@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { copyFile, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildPrompt, parseOutput } from './prompt.mjs';
+import { buildPrompt, buildSortPrompt, parseOutput, parseSort } from './prompt.mjs';
 
 const run = promisify(execFile);
 const BIG = 16 * 1024 * 1024;
@@ -172,6 +172,53 @@ export async function askAbout(imagePath, prompt, { backend = 'claude', ...optio
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+// 网页排版的游戏：字是眼睛从网页里直接读来的，不带图。这里只问小跟班两件事——页面上可点的那些里哪几条是剧情选择、
+// 这一段值不值得叫他——所以它答得快，正文再长也不用它重抄。
+async function wordsViaApi(prompt, { base = 'https://api.openai.com/v1', key, model = 'gpt-4o-mini' } = {}) {
+  if (!key) throw new Error('api 这条路要一把钥匙（key）');
+  const { stdout } = await run('curl', [
+    '-sS', '-m', '60', `${base.replace(/\/$/, '')}/chat/completions`,
+    '-H', 'content-type: application/json',
+    '-H', `authorization: Bearer ${key}`,
+    '-d', JSON.stringify({ model, max_tokens: 400, messages: [{ role: 'user', content: prompt }] }),
+  ], { maxBuffer: BIG });
+  let data;
+  try { data = JSON.parse(stdout); } catch { throw new Error(`接口回来的不是 JSON：${stdout.slice(0, 160)}`); }
+  if (data.error) throw new Error(`接口报错：${data.error.message || data.error.code || 'unknown'}`);
+  return String(data.choices?.[0]?.message?.content || '');
+}
+
+async function wordsViaClaude(prompt, dir, { model = 'claude-haiku-5-5', bin = 'claude' } = {}) {
+  const { stdout } = await runQuiet(bin, [
+    '-p', prompt,
+    '--model', model,
+    '--tools', 'Read',
+    '--allowedTools', 'Read',
+    '--system-prompt', '你是一个文字游戏的场记。只输出要求的那几行。',
+    '--strict-mcp-config',
+    '--no-session-persistence',
+    '--output-format', 'text',
+  ], { cwd: dir, env: ownEnv() });
+  if (/^Failed to authenticate|^Not logged in/i.test(stdout.trim())) throw new Error(`Claude Code 没登录上：${stdout.trim().slice(0, 160)}`);
+  return stdout;
+}
+
+// 回来的是 { choices, call, why, ms }：links 里属于剧情选择的那几条（原文）、要不要叫他、理由、花了多少毫秒。
+export async function sortText({ text = '', links = [] } = {}, { backend = 'claude', context, ...options } = {}) {
+  const prompt = buildSortPrompt({ text: String(text).slice(-2000), links, context }); // 正文太长只给它看结尾那一截，够它判断了
+  const started = Date.now();
+  let raw;
+  if (backend === 'api' || backend === 'combo') {
+    raw = await wordsViaApi(prompt, options);
+  } else if (backend === 'claude') {
+    const dir = await mkdtemp(path.join(tmpdir(), 'coplay-eyes-'));
+    try { raw = await wordsViaClaude(prompt, dir, options); } finally { await rm(dir, { recursive: true, force: true }); }
+  } else {
+    throw new Error(`这种认法读不了网页上的字：${backend}`);
+  }
+  return { ...parseSort(raw, links), ms: Date.now() - started };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

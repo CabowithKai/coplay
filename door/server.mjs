@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // 小门：家里那台开着的机器上的一个小服务。截图递进来，它认字、记账，还替她盯着什么时候该把他叫出来。
 //   POST /snap    截图（图片原样当请求体）→ 认字 → 记进字幕账 → 回这一屏新出现的字
+//   POST /read    网页排版的游戏：眼睛从网页里直接读来的新字和可点的那些（JSON：{ text, links }）→ 分出选项 → 记账
 //   POST /picked  她点下去的那一屏、落点上画了圈的截图 → 屏幕上正有选项在等，就认出她点的是哪条，记一行“她选了：…”
+//                 网页排版的游戏递来的是她点的那个链接上的字（纯文本），直接对
 //   GET  /wait    他在这儿等戳：有人戳了就把没讲过的那一段交给他；一直没动静就回一个空
 //   POST /say     他说的一句话：贴到游戏窗口里那一条上
 //   POST /tell    她在那一条上打的一句话：等于亲手戳他，话会连同新字幕一起到他手里
@@ -23,7 +25,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { askAbout as realAsk, extract as realExtract, ownEnv, runQuiet } from '../eyes/extract.mjs';
+import { askAbout as realAsk, extract as realExtract, ownEnv, runQuiet, sortText as realSort } from '../eyes/extract.mjs';
 import { buildUserscript, DEFAULT_MATCHES } from '../eyes/page-eye.mjs';
 import { matchChoice, whichPrompt } from '../eyes/prompt.mjs';
 import { openLedger } from './ledger.mjs';
@@ -32,6 +34,7 @@ const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MAX_IMAGE = 12 * 1024 * 1024;
 const MAX_WORDS = 8 * 1024;
+const MAX_PAGE = 64 * 1024;
 
 async function loadOrMakeToken(stateDir) {
   const file = path.join(stateDir, 'key.txt');
@@ -132,6 +135,7 @@ export async function createDoor({
   eyes = { backend: 'claude' },
   extract = realExtract,
   ask = realAsk,
+  sort = realSort,
   companion,
   companionIntro = COMPANION_INTRO, // 头一回叫他时先交给他的那段说明
   everyPages = 6, // 攒够几屏就叫他一次
@@ -305,6 +309,22 @@ export async function createDoor({
     return undefined;
   }
 
+  // 认出来（或者读出来）的一屏：记账，看屏幕上有没有选项在等她，决定叫不叫他。回这一屏新记下的几行。
+  async function record(lines, call, why) {
+    const choices = lines.filter(text => /^选项[：:]/.test(text)).map(text => text.replace(/^选项[：:]\s*/, ''));
+    const fresh = await ledger.add(lines);
+    if (choices.length) {
+      if (!menu || menu.picked || menu.choices.join('\n') !== choices.join('\n')) menu = { choices, picked: false, gone: 0 };
+      else menu.gone = 0;
+    } else if (menu && fresh.length) {
+      // 没有选项的新一屏。只来一屏不作数——同一屏选项被重拍、这回没认全也是这个样子；连着两屏都没有，才当它过去了。
+      menu.gone += 1;
+      if (menu.gone >= 2) menu = null;
+    }
+    if (fresh.length) await consider(fresh, call, why);
+    return fresh;
+  }
+
   async function snap(request) {
     const image = await readBody(request, MAX_IMAGE);
     if (image.length < 100) throw Object.assign(new Error('没收到图'), { status: 400 });
@@ -317,28 +337,62 @@ export async function createDoor({
     seeing.catch(() => {}); // 出错留给下面按顺序处理，别让它在排队时没人接
     const done = commit.then(async () => {
       const { lines, call, why } = await seeing;
-      const choices = lines.filter(text => /^选项[：:]/.test(text)).map(text => text.replace(/^选项[：:]\s*/, ''));
-      const fresh = await ledger.add(lines);
-      if (choices.length) {
-        if (!menu || menu.picked || menu.choices.join('\n') !== choices.join('\n')) menu = { choices, picked: false, gone: 0 };
-        else menu.gone = 0;
-      } else if (menu && fresh.length) {
-        // 没有选项的新一屏。只来一屏不作数——同一屏选项被重拍、这回没认全也是这个样子；连着两屏都没有，才当它过去了。
-        menu.gone += 1;
-        if (menu.gone >= 2) menu = null;
-      }
-      if (fresh.length) await consider(fresh, call, why);
-      return fresh;
+      return record(lines, call, why);
     });
     commit = done.catch(() => {});
     const fresh = await done;
     return fresh.length ? fresh.join('\n') : '（这一屏没有新的字）';
   }
 
+  // 网页排版的游戏（Twine、ink 这一类）：眼睛把网页里新出现的字直接递过来，不是截图，连同页面上此刻可点的那些。
+  // 字照原样记账，不用小跟班重抄；只问它两件事：可点的里面哪几条是剧情选择，这一段值不值得叫他。问不成也不耽误记账。
+  const flat = text => String(text).replace(/\s+/g, '');
+  async function read(request) {
+    let page;
+    try { page = JSON.parse((await readBody(request, MAX_PAGE)).toString('utf8')); } catch { throw Object.assign(new Error('递来的不是能读的字'), { status: 400 }); }
+    const text = String(page?.text || '').slice(0, 8000);
+    const links = (Array.isArray(page?.links) ? page.links : []).map(link => String(link).replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40);
+    if (!text.trim()) throw Object.assign(new Error('没收到字'), { status: 400 });
+    const context = ledger.all().slice(-6);
+    const sorting = limit(() => sort({ text, links }, { ...eyes, context }))
+      .catch(error => { log(`小跟班没分出选项来：${error.message || error}`); return { choices: [] }; });
+    const done = commit.then(async () => {
+      const { choices, call, why } = await sorting;
+      // 按钮、链接自己的字（重新开始、存档、继续……）不算正文；其中是剧情选择的，挪到最后记成选项。
+      // 并排的几个按钮会连成一行，所以看的是“这一行去掉所有按钮上的字以后还剩不剩东西”。
+      const labels = links.map(flat).filter(Boolean).sort((a, b) => b.length - a.length);
+      const onlyLabels = line => {
+        let rest = flat(line);
+        for (const label of labels) rest = rest.split(label).join('');
+        return !rest.replace(/[|·•/\\,，、。.:：;；()（）\[\]<>«»‹›→←↑↓-]+/g, '');
+      };
+      const prose = text.split('\n').map(line => line.trim()).filter(line => line && !onlyLabels(line));
+      return record([...prose, ...choices.map(choice => `选项：${choice}`)], call, why);
+    });
+    commit = done.catch(() => {});
+    const fresh = await done;
+    return fresh.length ? fresh.join('\n') : '（这一段没有新的字）';
+  }
+
   // 她点了一下，眼睛把落点画了圈递过来。屏幕上正有选项在等，才去认她点的是哪条；别的点击当场放过，不花钱。
   // 跟截图排同一条队：先把她点之前的那些屏记完，才轮到这一下，账上的先后才对。
   async function picked(request) {
     const image = await readBody(request, MAX_IMAGE);
+    // 网页排版的游戏：她点的那个链接上写着什么，眼睛直接知道，递来的是字。不用认，跟屏幕上等着的那几条一对就行。
+    if (/^text\//i.test(request.headers['content-type'] || '')) {
+      const label = flat(image.toString('utf8'));
+      const done = commit.then(async () => {
+        if (!menu || menu.picked) return '（没有选项在等）';
+        const chosen = label && menu.choices.find(choice => flat(choice) === label);
+        if (!chosen) { log(`她点了「${image.toString('utf8').trim().slice(0, 40)}」，不是等着的那几条选项`); return '（点的不是选项）'; }
+        menu.picked = true;
+        await ledger.add([`她选了：${chosen}`]);
+        log(`她选了：${chosen}`);
+        return `她选了：${chosen}`;
+      });
+      commit = done.catch(() => {});
+      return done;
+    }
     if (image.length < 100) throw Object.assign(new Error('没收到图'), { status: 400 });
     const file = path.join(stateDir, `pick-${Date.now()}-${counter += 1}.png`);
     await writeFile(file, image);
@@ -451,6 +505,7 @@ export async function createDoor({
       if (!allowed(request, url)) return reply(response, 401, '钥匙不对');
       if (request.method === 'GET' && (install || url.pathname === '/coplay.user.js')) return userscript(request, response);
       if (request.method === 'POST' && url.pathname === '/snap') return reply(response, 200, await snap(request));
+      if (request.method === 'POST' && url.pathname === '/read') return reply(response, 200, await read(request));
       if (request.method === 'POST' && url.pathname === '/picked') return reply(response, 200, await picked(request));
       if (request.method === 'POST' && url.pathname === '/call') return reply(response, 200, await call(request));
       if (request.method === 'GET' && url.pathname === '/wait') return await wait(request, response);

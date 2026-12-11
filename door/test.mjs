@@ -438,6 +438,48 @@ console.log('  回' + count + '  ');
   }
 }
 
+// 网页排版的游戏：眼睛递来的是字。字照原样记，按钮自己的字不记，小跟班只管分出选项；她点的链接直接对。
+async function readsText() {
+  const asked = [];
+  const answers = [
+    { choices: ['跟他走', '转身就跑'], call: false, why: '' },
+    { choices: [], call: true, why: '门关上了' },
+  ];
+  const sort = async (page, options) => {
+    asked.push({ page, options });
+    const next = answers.shift();
+    if (!next) throw new Error('小跟班罢工');
+    return next;
+  };
+  const { door, base, close } = await open({ everyPages: 99, sort });
+  try {
+    const headers = { 'x-door-key': door.key };
+    const read = body => send(`${base}/read`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const pick = label => send(`${base}/picked`, { method: 'POST', headers: { ...headers, 'content-type': 'text/plain; charset=utf-8' }, body: label });
+
+    const first = await read({ text: '重新开始 存档\n雨下了一整夜。\n管家站在楼梯口。\n跟他走\n转身就跑', links: ['重新开始', '存档', '跟他走', '转身就跑'] });
+    assert.equal(first.status, 200);
+    assert.deepEqual(door.ledger.all(), ['雨下了一整夜。', '管家站在楼梯口。', '选项：跟他走', '选项：转身就跑'], '正文照原样记；按钮自己的字（并排连成一行的也算）不记；剧情选择记成选项');
+    assert.deepEqual(asked[0].page.links, ['重新开始', '存档', '跟他走', '转身就跑'], '可点的那些原样交给小跟班去分');
+    assert.match((await send(`${base}/status`, { headers })).text, /有一戳在等：出选项了.*屏幕上有 2 条选项在等她/, '出了选项照样戳他');
+
+    assert.equal((await pick('重新开始')).text, '（点的不是选项）', '点的是界面按钮，不记');
+    assert.equal((await pick(' 转身就跑 ')).text, '她选了：转身就跑', '她点的链接上写着什么，直接跟等着的选项对上');
+    assert.equal(door.ledger.all().at(-1), '她选了：转身就跑');
+    assert.equal((await pick('跟他走')).text, '（没有选项在等）', '这一屏选过了，再点别的不重复记');
+
+    await read({ text: '你刚迈出一步，身后的门自己关上了。\n继续', links: ['重新开始', '存档', '继续'] });
+    assert.equal(door.ledger.all().at(-1), '你刚迈出一步，身后的门自己关上了。', '只有一条“继续”的不算选项，按钮上的字也不记');
+
+    const third = await read({ text: '（完）', links: ['重新开始'] });
+    assert.equal(third.status, 200, '小跟班问不成，字照样记');
+    assert.equal(door.ledger.all().at(-1), '（完）');
+    assert.equal((await read({ text: '   ', links: [] })).status, 400, '没有字不收');
+  } finally {
+    await close();
+  }
+}
+
 // 住进网页的那份脚本是从别的网站上来敲门的：浏览器会先问一声“让不让进”，门还得能把脚本本身交出去。
 async function fromAPage() {
   const { door, base, close } = await open({ everyPages: 99, extract: scripted([]) });
@@ -510,6 +552,8 @@ if (realAt >= 0) {
   console.log('他住在本机 claude 命令后面时到他的文件夹里喊、带会话号接前文：过');
   await command();
   console.log('他住在一条命令后面时把话喂进去、它说的话落条：过');
+  await readsText();
+  console.log('网页排版的游戏递来的是字：照原样记、分出选项、她点的链接直接对：过');
   await fromAPage();
   console.log('从网页里来敲门、把脚本交出去、挂在别的地址底下：过');
 }

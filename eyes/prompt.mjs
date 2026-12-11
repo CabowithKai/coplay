@@ -57,6 +57,41 @@ export function buildPrompt({ context = [], verdict = true, draft } = {}) {
   return text;
 }
 
+// 网页排版的游戏（Twine、ink 这一类）：字是眼睛从网页里直接读来的，不用认，也不用再抄一遍。
+// 交给小跟班的只剩两件事：页面上可点的那些里，哪几条是剧情选择；这一段值不值得把他叫出来。
+export const SORT_PROMPT = [
+  '下面是一个文字游戏（互动小说）的网页上刚出现的一段正文，和页面上此刻可以点的链接、按钮。字是从网页里直接读出来的，不是截图。',
+  '先看【可点的】：哪些是剧情里让玩家做的选择？每一条单独输出一行，写成 选项：原文（照【可点的】里的原文抄，一个字都不改，照原来的顺序）。',
+  '界面按钮不算：重新开始、撤销、返回、存档、读档、设置、全屏、分享、切换语言、作者和网站的链接这一类，都不要输出。',
+  '只有一条可点、而且只是让故事接着往下走的（继续、下一页、Next、Continue、一个箭头，或者唯一的一条路），不算选择，也不要输出。',
+  '一条剧情选择都没有，就不输出选项行。',
+  '然后另起最后一行，写 叫他：是 或 叫他：否，后面可以跟一个逗号和不超过十个字的理由。',
+  '有两个人在一起玩这个游戏，其中一个没在看屏幕，你替他盯着。出现反转、吓人的、好笑的、让人想骂的、主角要倒霉或要做决定的时候写是；平平常常的过场写否。',
+  '除了这几行，什么都不要输出。',
+].join('\n');
+
+export function buildSortPrompt({ text = '', links = [], context = [] } = {}) {
+  let prompt = SORT_PROMPT;
+  if (context.length) prompt += `\n\n前情（最近几行，只用来判断要不要叫他）：\n${context.join('\n')}`;
+  prompt += `\n\n【正文】\n${text.trim() || '（没有新的字）'}\n\n【可点的】\n${links.length ? links.join('\n') : '（没有）'}`;
+  return prompt;
+}
+
+// 它答回来的几行，收成 { choices, call, why }。choices 一定是 links 里的原文；对不上的不要。
+export function parseSort(raw, links = []) {
+  let call;
+  let why = '';
+  const choices = [];
+  for (const line of tidy(raw)) {
+    const verdict = line.match(/^叫他[：:]\s*(是|否)[，,。.\s]*(.*)$/);
+    if (verdict) { call = verdict[1] === '是'; why = verdict[2].trim(); continue; }
+    const option = line.match(/^选项[：:]\s*(.+)$/);
+    const found = option && matchChoice(option[1], links);
+    if (found && !choices.includes(found)) choices.push(found);
+  }
+  return { choices, call, why };
+}
+
 // 名牌是一串问号时，模型偶尔会夹进一个怪字符，统一收成 ？？？。
 function fixName(line) {
   const match = line.match(/^([^：:]{1,12})[：:](.*)$/);

@@ -2,6 +2,7 @@
 // 第一场：游戏直接画在页面上——她点一下才看一眼、字蹦完才递、连点只递一张、只抠游戏的画布；那一条种得上、她在条上打字就是亲手戳他。
 // 第二场：游戏用显卡画、画完就擦——赶在它前面进门就抠得到；进门晚了，靠录画布也看得见。
 // 第三场：游戏装在内嵌框里——脚本在里外两层各跑一份，里面那层看、外面那层管那一条；她点在哪儿圈就画在哪儿。
+// 第四场：游戏没有画布，字写在网页里（整段换的、往下接着写的各一回）——不抠图，直接读字；她点的链接上的字直接递给小门。
 // 用法：node eyes/page-eye.test.mjs   （要有 playwright，可用 COPLAY_PLAYWRIGHT 借）
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -27,11 +28,13 @@ async function until(check, what, ms = 10000) {
 const borrowed = process.env.COPLAY_PLAYWRIGHT;
 const { chromium } = await import(borrowed ? pathToFileURL(borrowed).href : 'playwright');
 
-// 一扇假眼睛的小门，加一个浏览器。extract 收到图就留下来，照 script 念字幕；ask 收到画了圈的图也留下来。
+// 一扇假眼睛的小门，加一个浏览器。extract 收到图就留下来，照 script 念字幕；ask 收到画了圈的图也留下来；
+// sort 收到读来的字也留下来，装作小跟班：按钮和单独一条“继续”不算，剩下两条以上的才是选项。
 async function stage(script, { slow = 0 } = {}) {
   const scratch = await mkdtemp(path.join(tmpdir(), 'coplay-page-'));
   const shots = [];
   const marked = [];
+  const reads = [];
   const door = await createDoor({
     stateDir: path.join(scratch, 'door'),
     everyPages: 99,
@@ -42,6 +45,11 @@ async function stage(script, { slow = 0 } = {}) {
       return { lines: script(count), call: false, why: '', ms: 1 };
     },
     ask: async file => { marked.push(await readFile(file)); return '乙'; },
+    sort: async page => {
+      reads.push(page);
+      const story = page.links.filter(link => !['重新开始', '存档', '继续'].includes(link));
+      return { choices: story.length >= 2 ? story : [], call: false, why: '' };
+    },
   });
   await new Promise(resolve => door.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${door.server.address().port}`;
@@ -90,7 +98,7 @@ async function stage(script, { slow = 0 } = {}) {
     await new Promise(resolve => { door.server.closeAllConnections(); door.server.close(resolve); });
     await rm(scratch, { recursive: true, force: true });
   };
-  return { door, base, headers: { 'x-door-key': door.key }, shots, marked, open, inspect, close };
+  return { door, base, headers: { 'x-door-key': door.key }, shots, marked, reads, open, inspect, close };
 }
 
 const stripText = page => page.evaluate(() => (window.__coplayStrip ? window.__coplayStrip.text() : ''));
@@ -268,6 +276,49 @@ async function inAFrame() {
   }
 }
 
+async function written() {
+  for (const variant of ['', '?append=1']) {
+    const { door, base, headers, shots, reads, open, close } = await stage(() => []);
+    try {
+      const page = await open(`${fixture('text.html')}${variant}`);
+      await until(() => reads.length === 1, '进门读的那一段');
+      assert.deepEqual(reads[0].links, ['重新开始', '存档', '跟他走', '转身就跑'], '页面上可点的那些一起递了');
+      assert.deepEqual(door.ledger.all(), ['雨下了一整夜。', '管家站在楼梯口，没有让开的意思。', '选项：跟他走', '选项：转身就跑'], '两句话和选项在同一段里读到了，按钮上的字没进账');
+      assert.equal(shots.length, 0, '没有画布，不抠图');
+      await sleep(2500);
+      assert.equal(reads.length, 1, '没有新字就不再递');
+
+      await until(() => page.evaluate(() => Boolean(window.__coplayStrip && window.__coplayStrip.rect())), '那一条出来');
+      const where = await page.evaluate(() => ({ strip: window.__coplayStrip.rect(), view: window.innerHeight, column: document.getElementById('story').getBoundingClientRect().toJSON() }));
+      const foot = where.strip.y + where.strip.height;
+      assert.ok(foot <= where.view && foot >= where.view - 12, `没有画面可贴，那一条压在窗口底边上（条底 ${Math.round(foot)}，窗口高 ${where.view}）`);
+      assert.equal(Math.round(where.strip.width), Math.round(where.column.width), '跟正文那一栏一样宽');
+      await until(() => page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom) >= window.__coplayStrip.rect().height), '页面底下垫出了那一条的高度，最后几行不会被挡住');
+
+      await page.getByText('转身就跑').tap();
+      await until(() => door.ledger.all().includes('你刚迈出一步，身后的门自己关上了。'), '她点了以后新冒出来的字');
+      const all = door.ledger.all();
+      assert.equal(all.indexOf('她选了：转身就跑'), 4, `她点的那个链接上的字直接递给了小门，记在新字的前头（账：${all.join(' / ')}）`);
+      assert.equal(all.at(-1), '你刚迈出一步，身后的门自己关上了。', '单独一条“继续”不算选项，也不进账');
+      assert.equal(reads.length, 2);
+      assert.deepEqual(reads[1].text.split('\n'), ['你刚迈出一步，身后的门自己关上了。', '继续'], '只递新冒出来的那几行，读过的不重递');
+
+      await fetch(`${base}/say`, { method: 'POST', headers, body: '别回头。' });
+      await until(async () => (await stripText(page)).includes('别回头。'), '他的话落到那一条上');
+      const box = page.locator('#coplay-strip input');
+      await box.fill('我偏要回头');
+      await box.press('Enter');
+      await sleep(400);
+      const handed = await (await fetch(`${base}/wait`, { headers })).text();
+      assert.match(handed, /【她说】我偏要回头/, '她在那一条上打的话照样到他手里');
+      await sleep(2500);
+      assert.equal(reads.length, 2, '他的话、她在条上打的字，都不会被当成游戏的字读进去');
+    } finally {
+      await close();
+    }
+  }
+}
+
 function theScript() {
   const text = buildUserscript({ door: 'https://door.example/coplay', key: 'KEY123', matches: ['*://*.example.com/*'] });
   assert.match(text, /^\/\/ ==UserScript==\n/, '是一份脚本扩展认得的脚本');
@@ -286,3 +337,5 @@ await wipedCanvas();
 console.log('第二场：过（显卡画的、画完就擦的游戏：赶在前面进门抠得到，进门晚了靠录画布也看得见）');
 await inAFrame();
 console.log('第三场：过（游戏在内嵌框里：里面那层看、外面那层管条，圈画在她点的地方，账上记下她选了哪条）');
+await written();
+console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记，那一条压在窗口底边）');

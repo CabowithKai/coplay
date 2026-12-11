@@ -4,7 +4,8 @@
 //   赶在游戏之前进门，叫它的画布“画完别擦”——不这样，过后去抠只抠得到一张白纸；
 //   她点一下、按一下键，它就从画布上抠一张；画面停稳了，递给小门；
 //   那一条也由它种在页面上：他的话从小门取回来贴上去，她在条上打的话递给小门。
-// 游戏常常装在内嵌框里：脚本在每一层各跑一份，有画布的那一层当眼睛，最外面那一层管那一条。
+//   游戏要是没有画布、拿网页一段一段码出来的（Twine、ink 这一类），它就不抠图，直接读网页里的字。
+// 游戏常常装在内嵌框里：脚本在每一层各跑一份，有游戏的那一层当眼睛，最外面那一层管那一条。
 import { plantStrip } from './web-watch.mjs';
 
 // 整个塞进页面里跑的，只许用页面里有的东西。config：{ door: 小门的地址, key: 钥匙 }
@@ -306,13 +307,103 @@ export function pageEye(config) {
     if (Date.now() - arrivedAt > 300000) clearInterval(arrive);
   }, 1500);
 
+  // 二之二、读字的眼睛。游戏要是拿网页一段一段码出来的（Twine、ink 这一类），这一层没有画布可抠，可字本来就写在网页里：直接读。
+  // 只读游戏自己的页面：游戏站的店面（itch.io 上的那些页）不读；这一层只是个壳、游戏装在里面的内嵌框里，也不读。
+  const shopfront = /(^|\.)itch\.io$/i.test(location.hostname);
+  const CLICKABLE = 'a, button, [role="button"], [role="link"], tw-link, input[type="button"], input[type="submit"], [onclick]';
+  const labelOf = element => String(element.innerText || element.value || '').replace(/\s+/g, ' ').trim();
+  let textSeen = { at: 0, yes: false }; // 这一层是不是这种游戏，一秒钟里只判断一回（那一条挪位置的时候会来问得很勤）
+  function textGame() {
+    const at = Date.now();
+    if (at - textSeen.at < 1000) return textSeen.yes;
+    let yes = Boolean(!shopfront && document.body && !findCanvas());
+    if (yes) {
+      for (const frame of document.querySelectorAll('iframe')) {
+        const rect = frame.getBoundingClientRect();
+        if (rect.width >= 300 && rect.height >= 200) { yes = false; break; } // 游戏在里面那一层，这一层是壳
+      }
+    }
+    if (yes) yes = (document.body.innerText || '').trim().length >= 20;
+    textSeen = { at, yes };
+    return yes;
+  }
+  // 此刻页面上看得见的字（一行一条），和可点的那些。那一条是种在影子里的，这里读不到它，不会把他的话当成游戏的字。
+  function pageNow() {
+    const lines = (document.body.innerText || '').split('\n').map(line => line.trim()).filter(Boolean);
+    const links = [];
+    for (const element of document.querySelectorAll(CLICKABLE)) {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const label = labelOf(element);
+      if (label && label.length <= 200 && !links.includes(label)) links.push(label);
+    }
+    return { lines, links: links.slice(0, 40) };
+  }
+
+  let known = new Set(); // 上回读的时候页面上有的那些行：只递新冒出来的
+  let readingPage = false;
+  let readAgain = false;
+  async function deliverText(page) {
+    reading += 1;
+    tellTop({ reading: true });
+    try {
+      await post('/read', JSON.stringify(page), 'application/json');
+    } catch { /* 小门没应，这一段就漏了 */ } finally {
+      reading -= 1;
+      tellTop({ reading: reading > 0 });
+    }
+  }
+  // 等字停稳（有的游戏字是一个一个往外蹦的），把新冒出来的那几行递了。读的过程中她又动了，就从头再等。
+  async function readPage() {
+    if (readingPage) { readAgain = true; return; }
+    readingPage = true;
+    try {
+      do {
+        readAgain = false;
+        await sleep(SETTLE);
+        if (readAgain) continue;
+        if (!textGame()) break;
+        let now = pageNow();
+        for (let attempt = 0; attempt < TRIES && !readAgain; attempt += 1) {
+          await sleep(GAP);
+          if (readAgain) break;
+          const next = pageNow();
+          const calm = next.lines.join('\n') === now.lines.join('\n');
+          now = next;
+          if (calm) break;
+        }
+        if (readAgain) continue;
+        const fresh = now.lines.filter(line => !known.has(line));
+        known = new Set(now.lines);
+        if (fresh.length) deliverText({ text: fresh.join('\n').slice(0, 6000), links: now.links });
+      } while (readAgain);
+    } finally {
+      readingPage = false;
+    }
+  }
+  // 她点了一下：点的要是一个链接、按钮，先把它上面的字递过去（屏幕上正有选项在等的话，小门就知道她选了哪条），再去读新冒出来的字。
+  function onTextMove(event) {
+    const path = event.composedPath ? event.composedPath() : [];
+    if (path.some(node => node && node.id === 'coplay-strip')) return; // 在那一条上点、打字，不算玩游戏
+    if (!textGame()) return;
+    if (event.type === 'click') {
+      const hit = path.find(node => node && node.matches && node.matches(CLICKABLE));
+      const label = hit ? labelOf(hit) : '';
+      if (label && label.length <= 200) post('/picked', label, 'text/plain; charset=utf-8').catch(() => {});
+    }
+    readPage();
+  }
+  for (const type of ['click', 'keydown']) window.addEventListener(type, onTextMove, { capture: true, passive: true });
+  // 字自己往下走的游戏（定时出字、自动翻页）没有人点：隔一会儿瞄一眼，有新字才递。读字不花钱，花钱的只有递出去的那一下。
+  setInterval(() => { if (!document.hidden && !readingPage && textGame()) readPage(); }, 1500);
+
   // 这一层要是装在别人的内嵌框里：把游戏画布在这一层里的位置告诉最外面，那一条好贴着画面放，而不是贴着整个内嵌框
   // （手机上游戏站常把内嵌框铺满整屏，画面只占中间一条，上下全是空地）。
   if (window.top !== window) {
     let told = '';
     setInterval(() => {
       const found = findCanvas();
-      const shown = found ? liveRect(found.rect) : null;
+      const shown = found ? liveRect(found.rect) : textGame() ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight } : null;
       const spot = shown
         ? { x: shown.left, y: shown.top, width: shown.right - shown.left, height: shown.bottom - shown.top, viewWidth: window.innerWidth, viewHeight: window.innerHeight }
         : null;
@@ -363,8 +454,29 @@ export function pageEye(config) {
       const found = fit(left, top, left + spot.width * sx, top + spot.height * sy);
       if (found) return found;
     }
+    // 字写在网页里的游戏：没有画面可贴，那一条压在窗口底边上，跟正文那一栏一样宽。
+    if (textGame()) {
+      const column = document.querySelector('tw-story, tw-passage, #passages, #story, .passage, main, article') || document.body;
+      const rect = column.getBoundingClientRect();
+      const x = Math.max(0, rect.left);
+      const width = Math.min(view.viewWidth, rect.right) - x;
+      return width >= 240
+        ? Object.assign({ x, y: 0, width, height: view.viewHeight }, view)
+        : Object.assign({ x: 0, y: 0, width: view.viewWidth, height: view.viewHeight }, view);
+    }
     return null;
   };
+  // 那一条压在窗口底边上的时候，给页面底下垫出它那么高的一截，正文最后几行和选项才不会被它挡住。
+  let padded = 0;
+  let ownPadding = null;
+  setInterval(() => {
+    const bar = window.__coplayStrip && document.body && textGame() ? window.__coplayStrip.rect() : null;
+    const need = bar ? Math.ceil(bar.height + 20) : 0;
+    if (need === padded || !document.body) return;
+    if (ownPadding === null) ownPadding = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
+    document.body.style.paddingBottom = need ? `${ownPadding + need}px` : '';
+    padded = need;
+  }, 1000);
   (async () => {
     let after = 0;
     let state = -1;
