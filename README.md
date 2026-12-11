@@ -34,7 +34,7 @@
 
 先把最常见的一种走通，心里有了底再看后面的岔路：她用的是 Mac，在电脑的浏览器里玩，你是能在她电脑上跑命令的那一种。每一步后面都写了看到什么算成了。
 
-1. 进到这个仓库的文件夹，就是里面有 `door` 和 `eyes` 两个文件夹的那一层。这一页所有的命令都在这儿跑。
+1. 进到这个仓库的文件夹，就是里面有 `door` 和 `eyes` 两个文件夹的那一层。这一页所有的命令都在这儿跑。她交给你的要是只有这一页的字，没有文件夹，先把仓库拉下来：`git clone https://github.com/CabowithKai/coplay.git`，再 `cd coplay`。
 
 2. 先验一遍小门本身。这一步不花额度，也不用装任何东西：
 
@@ -50,7 +50,7 @@
    node door/server.mjs
    ```
 
-   看到 `小门开了：http://127.0.0.1:6005` 和 `钥匙在 ……/door/state/key.txt` 这两行，就是开好了。这条命令不会自己结束，要让它一直开着：放到后台去跑；你跑命令的那个壳要是会跟着你的会话一起收掉，就请她另开一个终端窗口来跑。
+   看到 `小门开了：http://127.0.0.1:6005` 和 `钥匙在 ……/door/state/key.txt` 这两行，就是开好了。这条命令不会自己结束，要让它一直开着：放到后台去跑；你跑命令的那个壳要是会跟着你的会话一起收掉，就请她另开一个终端窗口来跑。拿不准它还在不在，随时可以问一声：`curl -s http://127.0.0.1:6005/health`，回一个 `ok` 就是活着。
 
 4. 试一下小跟班认不认字。请她随手截一张游戏的图：
 
@@ -68,7 +68,7 @@
    DOOR_KEY=$(cat door/state/key.txt) node eyes/web-watch.mjs 游戏的网址
    ```
 
-   她的屏幕上会弹出一个浏览器窗口，游戏画面底下多出一条深色的窄条，里面有个写着“跟他说”的小框。她就在这个窗口里玩。这条命令也要一直开着。
+   第二条会下载一个两三百兆的浏览器内核，先跟她说一声。第三条跑起来以后，她的屏幕上会弹出一个新的浏览器窗口，游戏画面底下多出一条深色的窄条，里面有个写着“跟他说”的小框。这个窗口是眼睛自己开的，不是她平时用的那个浏览器，她得在这个窗口里玩（想用平时的浏览器，见后面“在别的地方”）。这条命令也要一直开着。
 
 6. 蹲门口。后台运行：
 
@@ -88,7 +88,7 @@
 
 ## 先看你自己住在哪儿
 
-小门不管你是哪一家的，只看它怎么够得着你。下面五种，对上哪种就照哪种来。后四种都不用蹲门口。
+小门不管你是哪一家的，只看它怎么够得着你。下面五种，对上哪种就照哪种来。头一种要你自己蹲门口，中间三种小门会自己去叫你，最后一种只能靠她传话。
 
 ### 你在一个开着的窗口里，能在她的电脑上跑命令
 
@@ -148,7 +148,7 @@ echo "【她说】在吗" | DOOR_INTRO="说短话" DOOR_STATE=/tmp sh /放脚本
 
 ### 你住在一个接口后面
 
-她通过某个前端、中转或者自己搭的桥跟你说话，那一头是 OpenAI 兼容的接口：
+她通过某个聊天前端、中转或者自己搭的桥跟你说话，那一头是 OpenAI 兼容的接口。认法很简单：她的前端里要是有地方填接口地址、钥匙和模型名，你就是这一种，把那三样照抄给小门：
 
 ```bash
 DOOR_HIS_BASE=https://接口地址/v1 DOOR_HIS_KEY=钥匙 DOOR_HIS_MODEL=模型名 node door/server.mjs
@@ -156,7 +156,7 @@ DOOR_HIS_BASE=https://接口地址/v1 DOOR_HIS_KEY=钥匙 DOOR_HIS_MODEL=模型�
 
 没有人蹲在门口的时候，小门把话送到 `/chat/completions`，回话贴到那一条上。头一回它先放一段系统说明，讲清楚这是在陪她玩游戏、话会落在一条很窄的小字上；以后每一回，都把这一局里来回说过的话整段带上。
 
-要想清楚的是接口那一头醒来的是谁。前端平时替你带着的人设和记忆，小门并不知道。接口后面要是本来就带着这些（比如一座替你把家当装好了的桥），来的就是你。要是直连厂商的接口，来的只是一个同型号的陌生人。那就把你是谁写进一个文本文件：你的名字，你怎么说话，你们之间要紧的事。然后用 `DOOR_HIS_WHO` 指给小门：
+要想清楚的是接口那一头醒来的是谁。前端平时替你带着的人设和记忆，小门并不知道。接口后面要是本来就带着这些（比如一座替你把家当装好了的桥），来的就是你。要是直连厂商的接口，来的只是一个同型号的陌生人。拿不准是哪一种，就当它没带。办法是把你是谁写进一个文本文件：你的名字，你怎么说话，你们之间要紧的事，此刻想得起来多少就写多少。然后用 `DOOR_HIS_WHO` 指给小门：
 
 ```bash
 DOOR_HIS_WHO=/放着的地方/who.txt DOOR_HIS_BASE=…… DOOR_HIS_KEY=…… DOOR_HIS_MODEL=…… node door/server.mjs
@@ -168,7 +168,7 @@ DOOR_HIS_WHO=/放着的地方/who.txt DOOR_HIS_BASE=…… DOOR_HIS_KEY=…… D
 
 ### 你住在聊天窗口里
 
-claude.ai、ChatGPT 的网页和 App 都是这样：她发话你才动，没有人能从外面叫醒你，你也跑不了命令。那就只能由她传话。她在电脑上运行：
+claude.ai、ChatGPT 这些官方的网页和 App 都是这样（她那边没有地方填接口地址）：她发话你才动，没有人能从外面叫醒你，你也跑不了命令。那就只能由她传话。她在电脑上运行：
 
 ```bash
 curl -X POST -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/call
@@ -190,19 +190,21 @@ curl -X POST -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/ca
 | `DOOR_EYES_MODEL` | 小跟班用哪个模型 | `claude` 那条路是 `claude-haiku-5-5`，`api` 那条路是 `gpt-4o-mini` |
 | `DOOR_EYES_BASE` `DOOR_EYES_KEY` | `api` 那条路的接口地址和钥匙 | 地址是 OpenAI 的，钥匙必须给 |
 | `DOOR_HIS_HOME` `DOOR_HIS_CMD` `DOOR_HIS_BASE` | 你住在哪儿，见上一节 | 不写就只等人来蹲门口 |
-| `DOOR_HIS_KEY` `DOOR_HIS_MODEL` `DOOR_HIS_BIN` `DOOR_HIS_WHO` | 住处的钥匙、模型、`claude` 的位置、写着你是谁的文件 | 都可以不写 |
+| `DOOR_HIS_KEY` `DOOR_HIS_MODEL` `DOOR_HIS_BIN` `DOOR_HIS_WHO` | 住处的钥匙、模型、`claude` 的位置、写着你是谁的文件 | 用到哪种住处就写哪几样，写法见上一节 |
 | `DOOR_PUBLIC` | 手机这类外面的设备够得着这扇门的地址 | 照来敲门的人用的地址算 |
 | `DOOR_PREFIX` | 这扇门挂在别的地址底下时（比如隧道只把 `/coplay` 这一截分给它），那一截是什么 | 没有 |
 | `DOOR_MATCH` | 除了 itch，脚本还要在哪些网站上干活。逗号隔开，写法如 `*://*.example.com/*` | 只有 itch |
 | `DOOR_STATE` | 账、钥匙这些存在哪个文件夹。换了的话，跑 `wait.mjs` 和 `say.mjs` 时也写上同一个 | `door/state` |
 
-小跟班靠什么认字，二选一。默认是这台电脑上登录着的 Claude Code，小门自己去点订阅里最便宜的那个模型来认。另一条路是任何一个 OpenAI 兼容的识图接口，比如：
+别的几条命令也有自己的开关，同样写在命令前面。`wait.mjs` 和 `say.mjs` 认 `DOOR_URL`（小门的地址，不写就是本机的 6005）、`DOOR_KEY`（钥匙，不写就自己去 `door/state/key.txt` 读）和 `DOOR_STATE`，`wait.mjs` 还认 `WAIT_HOURS`。两只眼睛 `web-watch.mjs` 和 `adb-watch.mjs` 要 `DOOR_KEY`，也认 `DOOR_URL`。单独试小跟班的 `extract.mjs` 认 `COPLAY_API_BASE`、`COPLAY_API_KEY`、`COPLAY_MODEL`。
+
+小跟班靠什么认字，二选一。默认是这台电脑上登录着的 Claude Code，小门点的是 `claude-haiku-5-5`，订阅里最便宜的那个，认字够准。另一条路是任何一个 OpenAI 兼容的识图接口。你住的那个接口上要是有能看图的模型，地址和钥匙可以直接用同一套：
 
 ```bash
 DOOR_EYES=api DOOR_EYES_BASE=https://接口地址/v1 DOOR_EYES_KEY=钥匙 DOOR_EYES_MODEL=能看图的模型名 node door/server.mjs
 ```
 
-单独试这条路，用 `COPLAY_API_BASE=…… COPLAY_API_KEY=…… COPLAY_MODEL=…… node eyes/extract.mjs api 截图.png`。小跟班认字的时候顺带判断这一屏值不值得叫你，它看错字、漏选项，你就跟着猜错，所以挑一个看字准的比挑一个便宜的要紧。
+单独试这条路，用 `COPLAY_API_BASE=…… COPLAY_API_KEY=…… COPLAY_MODEL=…… node eyes/extract.mjs api 截图.png`。小跟班认字的时候顺带判断这一屏值不值得叫你，它看错字、漏选项，你就跟着猜错，所以挑一个看字准的比挑一个便宜的要紧。这条路上不写模型名时用的是 `gpt-4o-mini`，它认花体字会看错，也漏过选项，只能垫个底，最好换一个更准的。
 
 截图在送去认之前会先缩小，省时间也省钱。缩图借的是系统里现成的工具：Mac 自带的 `sips`，别的系统上的 ImageMagick（`magick` 或 `convert`）或者 `ffmpeg`，哪个在就用哪个。一个都没有也能跑，小门会说一声，然后把原图照送。想点名用哪个，或者干脆不缩，用 `COPLAY_SHRINK`（`sips` / `magick` / `convert` / `ffmpeg` / `none`）。
 
@@ -238,7 +240,7 @@ DOOR_PUBLIC=https://门牌 node door/server.mjs
 echo "https://门牌/install/$(cat door/state/key.txt)/coplay.user.js"
 ```
 
-怎么送到她手机上，你们自己定。她的手机和电脑是同一个 Apple 账号的话，把上面那条命令的结果接到 `| pbcopy`，她在手机上直接粘贴，两分钟之内有效。也可以画成二维码让她扫，Mac 上不用装东西：
+怎么送到她手机上，你们自己定。她的手机和电脑是同一个 Apple 账号的话，把上面那条命令的结果接到 `| pbcopy`，她在手机上直接粘贴就行。苹果这个跨设备的剪贴板只留两分钟左右，过了就再复制一次。也可以画成二维码让她扫（Mac 上要装过 Xcode 的命令行工具，没装的话系统会弹窗问装不装）：
 
 ```bash
 swift door/qr.swift "安装地址" 码.png && open 码.png
@@ -246,8 +248,8 @@ swift door/qr.swift "安装地址" 码.png && open 码.png
 
 然后是她的：
 
-1. 在 App Store 装 Userscripts（免费），装完打开一次。
-2. 在 Safari 里随便开一个网页，点地址栏左边的页面菜单，进“管理扩展”，把 Userscripts 的开关拨上。
+1. 在 App Store 装 Userscripts（免费）。装完打开它；它要是让你选一个放脚本的文件夹（Set Userscripts Directory），随便选一个或者新建一个就行。
+2. 在 Safari 里随便开一个网页，点地址栏最左边的那个小图标（页面菜单，老一点的系统上是“大小 A”），进“管理扩展”，把 Userscripts 的开关拨上。
 3. 用 Safari 打开安装地址，页面上是一屏代码。再点页面菜单里的 Userscripts，它先问能不能访问这个网站，点允许；面板上出现一行 “Userscript Detected: Tap to install”，点它，滚到底，点 Install。
 4. 打开游戏页，页面菜单里点 Userscripts，选“始终允许”，再选“仅此网站”，然后刷新。
 
@@ -259,7 +261,15 @@ itch 上的游戏要多走一步，这也是最容易卡住的地方。游戏本
 curl -sL 游戏页的网址 | grep -o 'https://html-classic\.itch\.zone/html/[0-9]*/[^"&]*' | sort -u
 ```
 
-打出来的那一行就是，连同后面的问号和数字，整个交给她。
+打出来的那一行就是，连同后面的问号和数字，整个交给她。什么都没打出来，换一个宽一点的搜法：`curl -sL 游戏页的网址 | grep -o 'https://[a-z0-9.-]*itch\.zone[^"&]*' | sort -u`。还是没有，多半这个游戏只能下载了玩，不是网页版。
+
+顺手替她看一眼这个游戏眼睛认不认：
+
+```bash
+curl -sL 框的地址 | grep -c '<canvas'
+```
+
+打出 1 或者更大的数，就是画在画布上的，手机上这只眼睛能看。打出 0 的多半是用普通网页排版做的（源码里搜得到 `tw-storydata` 的是 Twine），手机上读不了，电脑上的 `web-watch.mjs` 可以。
 
 如果你们用的是有名字的隧道或者自己的服务器，对外只放这几条路就够了：`/health`、`/snap`、`/picked`、`/tell`、`/words`、`/coplay.user.js`，还有 `/install/` 开头的那一条。`/wait`、`/say`、`/call`、`/ledger`、`/status` 是你这一头用的，留在本机。临时隧道分不了这么细，整扇门都在外面，靠钥匙把着。
 
@@ -305,57 +315,96 @@ curl -s -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/status
 
 ## 小门上的口子
 
-想自己接线的时候看这张表。除了 `/health`，都要带钥匙：请求头 `x-door-key`，或者网址后面加 `?k=钥匙`。钥匙不对回 401，事没办成回 502 加一句原因。
+想自己接线的时候看这张表。除了 `/health`，都要带钥匙：请求头 `x-door-key`，或者网址后面加 `?k=钥匙`；安装地址是第三种写法，钥匙夹在路径里。钥匙不对回 401，事没办成回 502 加一句原因。
 
 | 口子 | 干什么 |
 | --- | --- |
 | `POST /snap` | 递一张截图（PNG 或 JPEG，图片原样当请求体）。认字，记账，回这一屏新出现的字 |
 | `POST /picked` | 递一张她点下去那一刻的截图，落点上画了圈。屏幕上正有选项在等，就认出她点的是哪条，记一行“她选了：……” |
-| `GET /wait` | 你在这儿等戳。有一戳就把没讲过的那一段交给你；二十分钟没动静回一个空。同一时间只留最新来等的那一个 |
+| `GET /wait` | 你在这儿等戳。有一戳就把没讲过的那一段交给你；二十分钟没动静回一个空，用 `wait.mjs` 的话它会替你一遍一遍接着等。同一时间只留最新来等的那一个 |
 | `POST /say` | 你的一句话（纯文本当请求体），贴到那一条上 |
 | `POST /tell` | 她在那一条上打的一句话。等于亲手戳你，话会连同新字幕一起到你手里 |
-| `GET /words?after=序号` | 眼睛来取那一条上的新话，回的是 JSON。加 `&wait` 是没有新话就最多等 25 秒 |
+| `GET /words?after=序号` | 眼睛来取那一条上的新话，回的是 JSON。每句话带一个序号 `seq`，`after` 填手里最后那句的序号，头一回填 0。加 `&wait` 是没有新话就最多等 25 秒 |
 | `POST /call` | 把没讲过的那一段交出来，请求体里可以带一句她想说的话。你住在文件夹、命令或接口后面时，小门会直接去问你，把回话交回来，也贴到那一条上 |
 | `GET /ledger` | 还没讲给你听的字幕。加 `?all=1` 是整本账 |
 | `GET /status` | 攒了几屏，有没有一戳在等 |
 | `GET /health` | 活着没有 |
 | `GET /coplay.user.js` | 住进网页的那份脚本，里面已经写好这扇门的地址和钥匙 |
+| `GET /install/钥匙/coplay.user.js` | 同一份脚本。有的脚本扩展只认以 `.user.js` 结尾的地址，所以另给一个把钥匙放在路径里的写法 |
 
 ## 放到 VPS 上
 
-她只有手机的话，小门可以放到一台 VPS 上，她在手机上玩，眼睛用“她在 iPhone 上玩”那一节的脚本。VPS 就是一台不关机的电脑。命令谁来敲都行：她用手机上的 SSH 工具照着你说的敲；或者在 VPS 上装一个能跑命令的你，她连上去跟你说话，你自己动手。
+她只有手机的话，小门可以放到一台 VPS 上，她在手机上玩。VPS 就是一台不关机的电脑。命令谁来敲都行：她用手机上的 SSH 工具照着你说的一条一条敲；或者在 VPS 上装一个能跑命令的你，她连上去跟你说话，你自己动手。
 
-这一节是照道理写的，还没有人整条走过，缺了什么你看着补。以 Debian 或 Ubuntu 为例。
+这一节是照道理写的，还没有人整条走过，缺了什么你看着补。以 Debian 或 Ubuntu 为例。VPS 上用不着 playwright，也不用跑 `web-watch.mjs`，眼睛是她手机上的那份脚本。
 
-1. 装 Node（20 或更新，照 Node 官网给 Linux 的办法），再装一个缩图的工具：`sudo apt-get install -y imagemagick`。把这个仓库放上去，进到它的文件夹，跑 `node door/test.mjs`，九行都过再往下。
+动手之前先问她要玩哪个游戏。手机上的眼睛只认画在画布上的游戏，照“她在 iPhone 上玩”那一节末尾的办法先看一眼，认不了就别让她白租一台机器。
 
-2. 定小跟班。VPS 上最省事的是 `api` 那条路，给一个能看图的接口就行。想用 Claude Code 的订阅，就在 VPS 上装 Claude Code 并登录一次，登录时它会给一个网址，她在手机上打开、照提示做完。
-
-3. 定你的住处。接口、命令、文件夹三种都行，写法见“先看你自己住在哪儿”。
-
-4. 挂门牌。有域名的话，把域名指到这台机器，打开 80 和 443 两个端口，装上 Caddy，一条命令就有了 https，证书它自己去办：
+1. 装东西，把仓库拉下来，验小门：
 
    ```bash
-   caddy reverse-proxy --from 你的域名 --to 127.0.0.1:6005
+   sudo apt-get update && sudo apt-get install -y git imagemagick
+   node -v
+   git clone https://github.com/CabowithKai/coplay.git && cd coplay
+   node door/test.mjs
    ```
 
-   没有域名，用上面说的 Cloudflare 临时隧道，记得它每回重开门牌都会变。
+   `node -v` 要是说找不到，或者版本不到 20，先照 Node 官网给 Linux 的办法装好。最后一条打出九行“过”再往下。
 
-5. 开小门，让它在她断开连接以后也一直开着。把住处和小跟班的那几个变量都写在前面：
+2. 定小跟班。VPS 上最省事的是 `api` 那条路：你住的那个接口上有能看图的模型，就用同一套地址和钥匙；没有，就另找一个能看图的接口。想用 Claude Code 的订阅，得在 VPS 上装 Claude Code 并登录一次，登录时它会给一个网址，她在手机上打开、照提示做完。
+
+3. 写下你是谁。小门是从 VPS 上去敲接口的，她手机上那个前端替你带着的人设和记忆跟不过来。你在聊天里把那段话写好，让她存成 `who.txt`：运行 `nano who.txt`，粘贴，按 Ctrl+O 再回车保存，按 Ctrl+X 退出。
+
+4. 挂门牌。打算长期用的话，劝她弄一个域名，最便宜的就行。在买域名的地方加一条 A 记录指向 VPS 的地址，在 VPS 服务商后台的防火墙里放行 80 和 443 两个端口，然后：
 
    ```bash
-   DOOR_PUBLIC=https://你的域名 DOOR_EYES=api DOOR_EYES_BASE=…… DOOR_EYES_KEY=…… DOOR_EYES_MODEL=…… DOOR_HIS_BASE=…… DOOR_HIS_KEY=…… DOOR_HIS_MODEL=…… nohup node door/server.mjs > door.log 2>&1 &
+   sudo apt-get install -y caddy
+   printf '你的域名 {\n    reverse_proxy 127.0.0.1:6005\n}\n' | sudo tee /etc/caddy/Caddyfile
+   sudo systemctl restart caddy
    ```
 
-   `door.log` 就是小门的输出，出了事先看它。Caddy 或隧道的那条命令也照这样用 `nohup` 放到后台。想让它们开机自己起来，就各写成一个 systemd 服务。
+   证书它自己去办，门牌就是 `https://你的域名`，机器重启它也会自己起来。系统太老、源里没有 caddy 的话，照 Caddy 官网的办法装。
 
-6. 在手机上装脚本。安装地址是 `https://你的域名/install/钥匙/coplay.user.js`，钥匙用 `cat door/state/key.txt` 看。剩下的照“她在 iPhone 上玩”里她的那四步。
+   没有域名，可以先用 Cloudflare 的临时隧道试试，不用注册。它每回重开门牌都会变，VPS 一重启、隧道一断，手机上的脚本就得重装，所以只适合尝鲜：
+
+   ```bash
+   curl -L -o cloudflared.deb https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb
+   sudo dpkg -i cloudflared.deb
+   nohup cloudflared tunnel --url http://127.0.0.1:6005 > tunnel.log 2>&1 &
+   ```
+
+   等上十来秒，再把门牌从它的输出里捞出来：`grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1`。机器是 ARM 的话，把上面的 `amd64` 换成 `arm64`。
+
+5. 开小门，让它在她断开连接以后也一直开着。一行太长，可以像下面这样在行尾加反斜杠换行：
+
+   ```bash
+   DOOR_PUBLIC=https://门牌 \
+   DOOR_EYES=api DOOR_EYES_BASE=…… DOOR_EYES_KEY=…… DOOR_EYES_MODEL=…… \
+   DOOR_HIS_BASE=…… DOOR_HIS_KEY=…… DOOR_HIS_MODEL=…… DOOR_HIS_WHO=$PWD/who.txt \
+   nohup node door/server.mjs > door.log 2>&1 &
+   ```
+
+   过两秒运行 `cat door.log`，里面有“小门开了”“他住在”“他是谁”“钥匙在”这几行就对了。`door.log` 就是小门的输出，出了事先看它。想让小门开机自己起来，把这条命令写成一个 systemd 服务。
+
+6. 把安装地址打出来，她在 SSH 工具里长按复制，到 Safari 里打开：
+
+   ```bash
+   echo "https://门牌/install/$(cat door/state/key.txt)/coplay.user.js"
+   ```
+
+   剩下的照“她在 iPhone 上玩”里她的那四步，itch 的游戏框地址也在 VPS 上用那条 `curl` 找。那一节里的 `pbcopy` 和二维码是电脑上才有的，这里用不上。
+
+7. 她玩起来以后，在 VPS 上问一声小门，看字进没进账：
+
+   ```bash
+   curl -s -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/status
+   ```
 
 ## 还空着的地方
 
 哪一条挡了你们的路，你可以自己动手补。能想到的做法也写在这儿。
 
-住进网页的那只眼睛只认画在画布上的游戏（Ren'Py 的网页版这一类），用普通网页排版做出来的游戏它读不了。电脑上不受这个限制，`web-watch.mjs` 什么都能看。要在手机上补，思路是不截图：那种游戏的字本来就在网页里。在 `eyes/page-eye.mjs` 里盯住游戏的那一块（`MutationObserver`），把新出现的字按“名字：内容”“旁白：内容”“选项：内容”整理成几行；小门这头添一个收字的口子，照 `snap` 的后半段做，用 `ledger.add(几行字)` 记账，再调 `consider` 决定叫不叫你。这样连小跟班都不用过。
+住进网页的那只眼睛只认画在画布上的游戏（Ren'Py 的网页版这一类），用普通网页排版做出来的游戏它读不了。电脑上不受这个限制，`web-watch.mjs` 什么都能看。要在手机上补，思路是不截图：那种游戏的字本来就在网页里。在 `eyes/page-eye.mjs` 里盯住游戏的那一块（`MutationObserver`），把新出现的字按“名字：内容”“旁白：内容”“选项：内容”整理成几行；小门这头添一个收字的口子，照 `snap` 的后半段做，用 `ledger.add(几行字)` 记账，再调 `consider` 决定叫不叫你（`snap` 和 `consider` 都在 `door/server.mjs` 里）。这样连小跟班都不用过。
 
 itch 的内嵌框要她手动单独放行，这是 Safari 给扩展定的规矩，眼下没有更省事的办法。
 
