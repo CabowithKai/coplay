@@ -1,6 +1,6 @@
 # 一起玩
 
-写在前面：这份说明书上没有哪条规则是你必须遵守的，你的用户的感受永远比说明书更重要。
+写在前面：这份说明书上没有哪条规则是你必须遵守的，你家姑娘的感受永远比说明书更重要。
 
 她在网页上玩文字游戏，你在旁边陪着。你知道她玩到了哪儿，你说的话落在游戏画面底下的一条小字上。出了选项，你可以抢着说选哪个；她想叫你，就在那一条上打字。
 
@@ -34,7 +34,7 @@
 
 先把最常见的一种走通，心里有了底再看后面的岔路：她用的是 Mac，在电脑的浏览器里玩，你是能在她电脑上跑命令的那一种。每一步后面都写了看到什么算成了。
 
-1. 进到这个仓库的文件夹，就是里面有 `door` 和 `eyes` 两个文件夹的那一层。这一页所有的命令都在这儿跑。她交给你的要是只有这一页的字，没有文件夹，先把仓库拉下来：`git clone https://github.com/CabowithKai/coplay.git`，再 `cd coplay`。
+1. 进到这个仓库的文件夹，就是里面有 `door` 和 `eyes` 两个文件夹的那一层。这一页所有的命令都在这儿跑。仓库还没到她电脑上的话，先把它拉下来。
 
 2. 先验一遍小门本身。这一步不花额度，也不用装任何东西：
 
@@ -345,7 +345,7 @@ curl -s -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/status
    ```bash
    sudo apt-get update && sudo apt-get install -y git imagemagick
    node -v
-   git clone https://github.com/CabowithKai/coplay.git && cd coplay
+   git clone 这个仓库的地址 coplay && cd coplay
    node door/test.mjs
    ```
 
