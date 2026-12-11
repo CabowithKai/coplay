@@ -1,0 +1,93 @@
+// 字幕提取用的那段话：交给识图模型，让它把截图上的剧情文字按固定的格式一行一行抄出来。
+export const EXTRACT_PROMPT = [
+  '这是文字游戏（视觉小说、互动小说）的截图，可能是手机竖屏，也可能是电脑横屏。',
+  '提取画面中的剧情文本，每行一条，格式严格遵守：',
+  '- 带说话人名牌的对话 → 名字：内容（名牌显示？？？就写 ？？？：内容）',
+  '- 没有说话人的叙述文字 → 旁白：内容',
+  '- 玩家选择支（画面上叠着的几条并排按钮，每条一句话；带引号也算选项，不算对话或旁白）→ 选项：内容（每个选项单独一行，按从上到下的顺序）',
+  '- 聊天界面（像聊天软件那样的气泡）：右侧气泡是玩家自己发的 → 我：内容；左侧气泡按旁边的名字标，同一个头像没再写名字就沿用上一个名字',
+  '- 游戏给玩家的提示（数值变化、获得物品、章节标题、规则说明、图上的小注）→ 提示：内容',
+  '示例输出：',
+  '旁白：雨点敲在车窗上，她把围巾又绕紧了一圈。',
+  '？？？：你迟到了，侦探小姐。',
+  '选项：“先告诉我你是谁。”',
+  '选项：“少废话。”',
+  '提示：好感度 +5',
+  '忽略界面按钮文字（开始/设置/跳过/自动/保存/读取/存档/历史/回顾/偏好设置/菜单/快进等）。',
+  '忽略手机状态栏（时间、电量、信号）和通知横幅，也忽略小游戏、牌桌界面上的固定标签。',
+  '画面上如果有一条深色的圆角横条，里面是青色、粉色的聊天文字，一头有个写着“跟他说”的输入框，那是两个玩家自己的聊天条，不是游戏的一部分，整条都不要抄。',
+  '标题画面、主菜单、存读档页这类只有游戏名和按钮的画面，算没有剧情文本。',
+  '画面没有剧情文本时只输出：无',
+  '照原文抄写，不翻译、不解释、不加序号、不输出任何多余内容。',
+].join('\n');
+
+// 小跟班的差事：认完字，顺便说一句这一屏值不值得把他叫出来。
+export const VERDICT_RULE = [
+  '全部抄完以后，另起最后一行，写 叫他：是 或 叫他：否，后面可以跟一个逗号和不超过十个字的理由。',
+  '有两个人在一起玩这个游戏，其中一个没在看屏幕，你替他盯着。出现选项、反转、吓人的、好笑的、让人想骂的、主角要倒霉或要做决定的时候写是；平平常常的过场写否。',
+  '画面没有剧情文本、只输出 无 的时候，不用写这一行。',
+].join('\n');
+
+// 她点下去的那一屏上画了个圈，问认字的那位：她点的是哪一条。choices 是这一屏已经认出来的几条选项。
+export function whichPrompt(choices = []) {
+  return [
+    '这是文字游戏的截图，画面上有几条选项按钮。洋红色的圆圈是她刚才点下去的位置。',
+    '她点的是哪一条选项？只回那一条选项的原文，不要加任何别的字。',
+    ...(choices.length ? ['这一屏的选项有：', ...choices.map(choice => `- ${choice}`)] : []),
+    '圆圈没有落在任何一条选项上，就只回：无',
+  ].join('\n');
+}
+
+// 把它答的那一句对回这一屏的某条选项上；对不上（或者它答的是“无”）就是 null。
+export function matchChoice(answer, choices = []) {
+  const bare = text => String(text || '').replace(/[\s"'“”‘’「」『』。.！!？?，,、]/g, '');
+  const said = bare(answer);
+  if (!said || /^[无無]$/.test(said)) return null;
+  return choices.find(choice => bare(choice) === said)
+    || choices.find(choice => bare(choice).includes(said) || said.includes(bare(choice)))
+    || null;
+}
+
+export function buildPrompt({ context = [], verdict = true, draft } = {}) {
+  let text = EXTRACT_PROMPT;
+  if (verdict) text += `\n${VERDICT_RULE}`;
+  if (context.length) text += `\n\n前情（最近几行，只用来判断要不要叫他，不要抄进结果里）：\n${context.join('\n')}`;
+  // 给识图模型垫一份草稿：系统认字抄得死板但字多半是对的，模型拿它对着图校，能少看错字、少漏选项。
+  if (draft?.length) text += `\n\n下面是系统自带认字给出的草稿，字多半是对的，但可能有错别字、断行、顺序乱，还混着按钮和状态栏的字。请以图片为准，对照草稿把字抄准，再按上面的格式整理：\n${draft.join('\n')}`;
+  return text;
+}
+
+// 名牌是一串问号时，模型偶尔会夹进一个怪字符，统一收成 ？？？。
+function fixName(line) {
+  const match = line.match(/^([^：:]{1,12})[：:](.*)$/);
+  if (!match) return line;
+  const marks = (match[1].match(/[?？]/g) || []).length;
+  if (marks >= 2 && match[1].length - marks <= 1) return `？？？：${match[2].trim()}`;
+  return line;
+}
+
+// 模型回来的字，收拾成一行一条。
+export function tidy(text) {
+  const lines = String(text || '').split('\n').map(line => fixName(line.trim())).filter(Boolean);
+  if (lines.length === 1 && /^无[。.]?$/.test(lines[0])) return [];
+  return lines;
+}
+
+// 把字幕和“叫不叫他”那一行分开。call 是 true / false，模型没写那一行就是 undefined。
+export function parseOutput(raw) {
+  let call;
+  let why = '';
+  const lines = [];
+  for (const line of tidy(raw)) {
+    const match = line.match(/^叫他[：:]\s*(是|否)[，,。.\s]*(.*)$/);
+    if (match) {
+      call = match[1] === '是';
+      why = match[2].trim();
+    } else {
+      lines.push(line);
+    }
+  }
+  if (lines.length === 1 && /^无[。.]?$/.test(lines[0])) return { lines: [], call: false, why: '' };
+  if (!lines.length) return { lines: [], call: false, why: '' };
+  return { lines, call, why };
+}

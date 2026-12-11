@@ -1,0 +1,17 @@
+{
+  "name": "coplay",
+  "version": "0.1.0",
+  "description": "一起玩：她在网页上玩文字游戏，她的 AI 在旁边陪着",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "door": "node door/server.mjs",
+    "test": "node door/test.mjs"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.57.0"
+  }
+}

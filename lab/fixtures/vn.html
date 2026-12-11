@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>假游戏（验收用）</title>
+<style>
+  body { margin: 0; background: #1b1b1f; color: #ddd; font-family: sans-serif; }
+  header, footer { padding: 16px 24px; }
+  #stage { display: block; margin: 0 24px; background: #000; }
+</style>
+</head>
+<body>
+<header>假游戏 · 点画面往下走</header>
+<canvas id="stage" width="640" height="360"></canvas>
+<footer>评论区：凶手是管家（这行在游戏框外面，眼睛不该看见它）</footer>
+<script>
+  // 一个最小的文字游戏：点一下出下一句，字一个一个往外蹦。
+  const lines = ['门外响起了敲门声。', '你屏住呼吸，没有出声。', '敲门声停了。', '然后，窗户那边响了一下。'];
+  const canvas = document.getElementById('stage');
+  const pen = canvas.getContext('2d');
+  let index = -1;
+  let timer = null;
+  function draw(text) {
+    pen.fillStyle = '#101018';
+    pen.fillRect(0, 0, 640, 360);
+    pen.fillStyle = '#2a2a3a';
+    pen.fillRect(20, 250, 600, 90);
+    pen.fillStyle = '#fff';
+    pen.font = '24px sans-serif';
+    pen.fillText(text, 40, 300);
+  }
+  function next() {
+    index = (index + 1) % lines.length;
+    const full = lines[index];
+    let shown = 0;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      shown += 1;
+      draw(full.slice(0, shown));
+      if (shown >= full.length) clearInterval(timer);
+    }, 40);
+    document.title = `第 ${index + 1} 句`;
+  }
+  canvas.addEventListener('pointerdown', next);
+  draw('（点一下开始）');
+</script>
+</body>
+</html>

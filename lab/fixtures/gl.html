@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<title>假游戏·显卡画的（验收用）</title>
+<style>
+  body { margin: 0; background: #1b1b1f; color: #ddd; font-family: sans-serif; }
+  header, footer { padding: 16px 24px; }
+  #stage { display: block; margin: 0 24px; }
+</style>
+</head>
+<body>
+<header>假游戏 · 用显卡画的那种，画完就擦</header>
+<canvas id="stage" width="640" height="360"></canvas>
+<footer>评论区（在游戏框外面）</footer>
+<script>
+  // 一个用 WebGL 画的最小“文字游戏”：点一下翻一页，一页多一个白方块（当作字）。
+  // 它只在翻页的时候画一帧，而且不留底：过后再去抠画布，只有一张白纸。这是住进网页的那只眼睛最怕的情形。
+  // 网址后面加 ?slow=2500，就像加载得慢的游戏：画布早早摆在那儿，过两秒半才画第一笔。
+  // 加 ?tall=1，就像横版的游戏竖着拿手机玩：画布是竖的，画面只占中间一条，上下两条是纯黑的边。
+  const canvas = document.getElementById('stage');
+  const tall = new URLSearchParams(location.search).has('tall');
+  if (tall) canvas.height = 720;
+  const lift = tall ? 180 : 0;
+  const gl = canvas.getContext('webgl');
+  window.__preserved = gl.getContextAttributes().preserveDrawingBuffer;
+  let page = 0;
+  function box(x, y, w, h, r, g, b) {
+    gl.scissor(x, y, w, h);
+    gl.clearColor(r, g, b, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  function draw() {
+    gl.enable(gl.SCISSOR_TEST);
+    if (tall) box(0, 0, 640, 720, 0, 0, 0); // 上下的黑边
+    box(0, lift, 640, 360, 0.06, 0.06, 0.09); // 底色
+    box(20, 20 + lift, 600, 90, 0.16, 0.16, 0.23); // 对话框（WebGL 的原点在左下角）
+    for (let index = 0; index <= page; index += 1) box(40 + index * 44, 50 + lift, 30, 30, 1, 1, 1);
+  }
+  canvas.addEventListener('pointerdown', () => {
+    page = (page + 1) % 8;
+    draw();
+    document.title = `第 ${page + 1} 页`;
+  });
+  const slow = Number(new URLSearchParams(location.search).get('slow')) || 0;
+  if (slow) setTimeout(draw, slow); else draw();
+</script>
+</body>
+</html>

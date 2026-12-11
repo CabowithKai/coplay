@@ -1,0 +1,288 @@
+// 住进网页的那只眼睛的验收：不带窗口的浏览器开本地的假游戏，脚本照“装在脚本扩展里”的样子塞进页面。
+// 第一场：游戏直接画在页面上——她点一下才看一眼、字蹦完才递、连点只递一张、只抠游戏的画布；那一条种得上、她在条上打字就是亲手戳他。
+// 第二场：游戏用显卡画、画完就擦——赶在它前面进门就抠得到；进门晚了，靠录画布也看得见。
+// 第三场：游戏装在内嵌框里——脚本在里外两层各跑一份，里面那层看、外面那层管那一条；她点在哪儿圈就画在哪儿。
+// 用法：node eyes/page-eye.test.mjs   （要有 playwright，可用 COPLAY_PLAYWRIGHT 借）
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createDoor } from '../door/server.mjs';
+import { buildUserscript, pageScript } from './page-eye.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const fixture = name => pathToFileURL(path.join(HERE, '..', 'lab', 'fixtures', name)).href;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+async function until(check, what, ms = 10000) {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await sleep(50);
+  }
+  throw new Error(`等不到：${what}`);
+}
+
+const borrowed = process.env.COPLAY_PLAYWRIGHT;
+const { chromium } = await import(borrowed ? pathToFileURL(borrowed).href : 'playwright');
+
+// 一扇假眼睛的小门，加一个浏览器。extract 收到图就留下来，照 script 念字幕；ask 收到画了圈的图也留下来。
+async function stage(script, { slow = 0 } = {}) {
+  const scratch = await mkdtemp(path.join(tmpdir(), 'coplay-page-'));
+  const shots = [];
+  const marked = [];
+  const door = await createDoor({
+    stateDir: path.join(scratch, 'door'),
+    everyPages: 99,
+    extract: async file => {
+      shots.push(await readFile(file));
+      const count = shots.length;
+      if (slow) await sleep(slow);
+      return { lines: script(count), call: false, why: '', ms: 1 };
+    },
+    ask: async file => { marked.push(await readFile(file)); return '乙'; },
+  });
+  await new Promise(resolve => door.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${door.server.address().port}`;
+  const context = await chromium.launchPersistentContext(path.join(scratch, 'profile'), {
+    headless: true,
+    viewport: { width: 800, height: 900 },
+    hasTouch: true,
+    args: ['--disable-gpu', '--enable-unsafe-swiftshader'],
+  });
+  const lens = context.pages()[0] || await context.newPage(); // 一张空白页，专门用来把收到的图解开看
+  const script0 = pageScript({ door: base, key: door.key });
+  // late：等页面自己加载完了才把脚本塞进去（像从书签、分享菜单里点一下那样，进门晚了）
+  const open = async (url, { late = false } = {}) => {
+    const page = await context.newPage();
+    if (!late) await page.addInitScript(script0);
+    await page.goto(url);
+    if (late) await page.evaluate(script0);
+    return page;
+  };
+  // 把一张图解开，数一数亮的点、深的点、洋红的点（圈）和圈心。
+  const inspect = image => lens.evaluate(async base64 => {
+    const blob = await (await fetch(`data:image/jpeg;base64,${base64}`)).blob();
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const pen = canvas.getContext('2d');
+    pen.drawImage(bitmap, 0, 0);
+    const data = pen.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const seen = { width: bitmap.width, height: bitmap.height, total: data.length / 4, bright: 0, dark: 0, magenta: 0, cx: 0, cy: 0 };
+    for (let index = 0; index < data.length; index += 4) {
+      const [r, g, b] = [data[index], data[index + 1], data[index + 2]];
+      if (r > 200 && g > 200 && b > 200) seen.bright += 1;
+      else if (r < 70 && g < 70 && b < 70) seen.dark += 1;
+      if (r > 190 && g < 100 && b > 190) {
+        seen.magenta += 1;
+        seen.cx += (index / 4) % bitmap.width;
+        seen.cy += Math.floor(index / 4 / bitmap.width);
+      }
+    }
+    if (seen.magenta) { seen.cx /= seen.magenta; seen.cy /= seen.magenta; }
+    return seen;
+  }, image.toString('base64'));
+  const close = async () => {
+    await context.close().catch(() => {});
+    await new Promise(resolve => { door.server.closeAllConnections(); door.server.close(resolve); });
+    await rm(scratch, { recursive: true, force: true });
+  };
+  return { door, base, headers: { 'x-door-key': door.key }, shots, marked, open, inspect, close };
+}
+
+const stripText = page => page.evaluate(() => (window.__coplayStrip ? window.__coplayStrip.text() : ''));
+const stripStatus = page => page.evaluate(() => {
+  const status = document.getElementById('coplay-strip')?.shadowRoot.querySelector('.status');
+  return status && status.classList.contains('on') ? status.textContent : '';
+});
+
+async function onThePage() {
+  const { door, base, headers, shots, marked, open, inspect, close } = await stage(count => [`旁白：第 ${count} 张。`]);
+  try {
+    const page = await open(fixture('vn.html'));
+    await until(() => shots.length === 1, '进门先看的那一眼');
+    const first = await inspect(shots[0]);
+    assert.deepEqual([first.width, first.height], [640, 360], '只抠游戏的画布，框外的评论区不在图里');
+    assert.ok(first.dark > first.total * 0.6 && first.bright > 20, `抠到的是游戏此刻的画面：深色的底上有字（深 ${first.dark}，亮 ${first.bright}，共 ${first.total}）`);
+
+    await sleep(1200);
+    assert.equal(shots.length, 1, '她没动，画面也没变，就不再递');
+
+    const game = await page.locator('#stage').boundingBox();
+    await page.touchscreen.tap(game.x + 320, game.y + 120); // 手指点一下画面：下一句开始一个字一个字往外蹦
+    await until(() => shots.length === 2, '她点了一下之后的那一眼');
+    await sleep(1500);
+    assert.equal(shots.length, 2, '一句话只递一次：等字蹦完才递，没把半句也递进去');
+
+    await page.touchscreen.tap(game.x + 320, game.y + 120);
+    await sleep(120);
+    await page.touchscreen.tap(game.x + 320, game.y + 120); // 连点两下：只该看最后停下来的那一屏
+    await until(() => shots.length === 3, '连点两下之后的那一眼');
+    await sleep(1500);
+    assert.equal(shots.length, 3, '连点两下只递一张');
+    assert.equal(marked.length, 0, '屏幕上没有选项，她怎么点都不去问');
+
+    await fetch(`${base}/say`, { method: 'POST', headers, body: '别开门。' });
+    await until(async () => (await stripText(page)).includes('别开门。'), '他的话落到那一条上');
+    const where = await page.evaluate(() => ({ strip: window.__coplayStrip.rect(), game: document.getElementById('stage').getBoundingClientRect().toJSON() }));
+    assert.ok(where.strip.y >= where.game.bottom, '那一条在游戏框正下方，不压画面');
+    assert.equal(Math.round(where.strip.width), 640, '跟游戏框一样宽');
+
+    const waiting = fetch(`${base}/wait`, { headers }).then(response => response.text()); // 他蹲在口子上
+    const box = page.locator('#coplay-strip input');
+    await box.fill('我押不开');
+    await box.press('Enter');
+    const handed = await waiting;
+    assert.match(handed, /旁白：第 1 张。/, '她一说话，没讲过的字幕一起到他手里');
+    assert.match(handed, /【她说】我押不开/, '她在那一条上打的话，就是亲手戳他');
+    await until(async () => (await stripStatus(page)).includes('他在想'), '话交到他手里以后，条上亮起“他在想”');
+    await fetch(`${base}/say`, { method: 'POST', headers, body: '开就开，我陪你。' });
+    await until(async () => (await stripText(page)).includes('开就开，我陪你。') && (await stripStatus(page)) === '', '他一开口，话落下来，“他在想”灭掉');
+    await sleep(1500);
+    assert.equal(shots.length, 3, '在那一条上点、打字不算玩游戏，不多递图');
+    assert.equal(door.ledger.all().length, 3);
+  } finally {
+    await close();
+  }
+}
+
+async function wipedCanvas() {
+  // 赶在游戏前面进门
+  {
+    const { shots, open, inspect, close } = await stage(count => [`旁白：第 ${count} 张。`]);
+    try {
+      const page = await open(fixture('gl.html'));
+      assert.equal(await page.evaluate(() => window.__preserved), true, '赶在游戏之前进了门：它的画布画完不擦了');
+      await until(() => shots.length === 1, '进门先看的那一眼');
+      const first = await inspect(shots[0]);
+      assert.deepEqual([first.width, first.height], [640, 360]);
+      assert.ok(first.dark > first.total * 0.6 && first.bright > 300, `抠到的不是白纸：深色的底上有一个白方块（深 ${first.dark}，亮 ${first.bright}）`);
+      const game = await page.locator('#stage').boundingBox();
+      await page.touchscreen.tap(game.x + 320, game.y + 120);
+      await until(() => shots.length === 2, '翻页之后的那一眼');
+      const second = await inspect(shots[1]);
+      assert.ok(second.bright > first.bright * 1.5, `翻了一页，白方块多了一个（${first.bright} → ${second.bright}）`);
+    } finally {
+      await close();
+    }
+  }
+  // 游戏加载得慢：进门的时候画布还是空的，过一会儿才画第一笔。空画布不算“进门晚了”，画出来以后照样看得见。
+  {
+    const { shots, open, inspect, close } = await stage(count => [`旁白：第 ${count} 张。`]);
+    try {
+      const page = await open(`${fixture('gl.html')}?slow=2500`);
+      assert.equal(await page.evaluate(() => window.__preserved), true);
+      await sleep(2000);
+      assert.equal(shots.length, 0, '还没画出东西来，不递白纸');
+      await until(() => shots.length === 1, '游戏画出第一笔以后的那一眼');
+      const first = await inspect(shots[0]);
+      assert.ok(first.dark > first.total * 0.6 && first.bright > 300, `加载完的第一屏抠到了（深 ${first.dark}，亮 ${first.bright}）`);
+      const game = await page.locator('#stage').boundingBox();
+      await page.touchscreen.tap(game.x + 320, game.y + 120);
+      await until(() => shots.length === 2, '翻页之后的那一眼');
+      assert.ok((await inspect(shots[1])).bright > first.bright * 1.5, '之后她一点，照样跟得上');
+    } finally {
+      await close();
+    }
+  }
+  // 横版的画面装在一块竖着的画布里（拿手机竖着玩就是这样）：上下两条纯黑的边不递，那一条贴着真正的画面放。
+  {
+    const { shots, open, inspect, close } = await stage(count => [`旁白：第 ${count} 张。`]);
+    try {
+      const page = await open(`${fixture('gl.html')}?tall=1`);
+      await until(() => shots.length === 1, '进门先看的那一眼');
+      const first = await inspect(shots[0]);
+      assert.equal(first.width, 640);
+      assert.ok(first.height >= 360 && first.height <= 380, `只递有画面的那一条，黑边裁掉了（图高 ${first.height}，画面高 360，整块画布高 720）`);
+      assert.ok(first.dark > first.total * 0.6 && first.bright > 300, '裁下来的是画面');
+      const game = await page.locator('#stage').boundingBox();
+      await until(() => page.evaluate(() => Boolean(window.__coplayStrip.rect())), '那一条出来');
+      const strip = await page.evaluate(() => window.__coplayStrip.rect());
+      const edge = game.y + 540; // 画面的下沿（画布本身还要再往下 180 像素才到底）
+      assert.ok(strip.y >= edge && strip.y <= edge + 20, `那一条贴着画面的下沿，不是贴着画布的底（条在 ${Math.round(strip.y)}，画面下沿 ${edge}，画布底 ${game.y + 720}）`);
+      await page.touchscreen.tap(game.x + 320, game.y + 180 + 120);
+      await until(() => shots.length === 2, '翻页之后的那一眼');
+      const second = await inspect(shots[1]);
+      assert.ok(second.height <= 380 && second.bright > first.bright * 1.5, '翻了页照样只递画面那一条');
+    } finally {
+      await close();
+    }
+  }
+  // 进门晚了：画布已经是“画完就擦”的了
+  {
+    const { shots, open, inspect, close } = await stage(count => [`旁白：第 ${count} 张。`]);
+    try {
+      const page = await open(fixture('gl.html'), { late: true });
+      assert.equal(await page.evaluate(() => window.__preserved), false, '这一回是晚进门：画布画完就擦');
+      await sleep(3000); // 让它先撞一回白纸，把退路打开
+      assert.equal(shots.length, 0, '白纸不往小门递');
+      const game = await page.locator('#stage').boundingBox();
+      await page.touchscreen.tap(game.x + 320, game.y + 120);
+      await until(() => shots.length >= 1, '晚进门也看得见：靠录画布', 15000);
+      const seen = await inspect(shots[shots.length - 1]);
+      assert.ok(seen.dark > seen.total * 0.6 && seen.bright > 300, `录下来的是真画面（深 ${seen.dark}，亮 ${seen.bright}）`);
+    } finally {
+      await close();
+    }
+  }
+}
+
+async function inAFrame() {
+  // 进门那一屏就当它是选项屏，后面的都是普通字幕。认字故意慢一点，好看见“小跟班在看”。
+  const { door, shots, marked, open, inspect, close } = await stage(count => (count === 1 ? ['？？？：猜猜看。', '选项：甲', '选项：乙'] : [`旁白：第 ${count} 张。`]), { slow: 400 });
+  try {
+    const page = await open(fixture('shell.html'));
+    await until(() => shots.length === 1, '进门先看的那一眼');
+    const first = await inspect(shots[0]);
+    assert.deepEqual([first.width, first.height], [640, 360], '抠的是内嵌框里那块画布');
+    assert.ok(first.dark > first.total * 0.6 && first.bright > 20, '内嵌框里的画面抠得到');
+
+    // 里面那层会把画布在内嵌框里的位置报给外面，那一条照着画面摆（不是照着整个内嵌框）。
+    await until(() => page.evaluate(() => Boolean(window.__coplayStrip.rect())), '里面那层报了到，那一条才出来');
+    const where = await page.evaluate(() => ({ strip: window.__coplayStrip.rect(), frame: document.getElementById('game_drop').getBoundingClientRect().toJSON() }));
+    const drawn = await page.frames()[1].evaluate(() => document.getElementById('stage').getBoundingClientRect().toJSON());
+    assert.ok(where.strip.y >= where.frame.top + drawn.bottom && where.strip.y < where.frame.bottom, '那一条种在最外面那一层，贴着游戏画面正下方');
+    assert.equal(Math.round(where.strip.width), 640, '跟游戏画面一样宽');
+    assert.equal(Math.round(where.strip.x), Math.round(where.frame.left + drawn.left), '跟游戏画面左边对齐');
+    assert.equal(await page.frames()[1].evaluate(() => Boolean(document.getElementById('coplay-strip'))), false, '内嵌框里面不种条');
+
+    await sleep(1200); // 让这一屏停稳、认完，它才算“她刚看完的那一页”
+    const frame = await page.locator('#game_drop').boundingBox();
+    const inside = { x: 344, y: 200 }; // 点在内嵌框里的这个位置
+    await page.touchscreen.tap(frame.x + inside.x, frame.y + inside.y);
+    await until(() => marked.length === 1, '画了圈的那一页递到小门');
+    const ring = await inspect(marked[0]);
+    const canvas = await page.frames()[1].evaluate(() => document.getElementById('stage').getBoundingClientRect().toJSON());
+    const expected = { x: inside.x - canvas.left, y: inside.y - canvas.top };
+    assert.ok(ring.magenta > 50, '图上有那个洋红的圈');
+    assert.ok(Math.abs(ring.cx - expected.x) < 8 && Math.abs(ring.cy - expected.y) < 8, `圈画在她点的地方（圈心 ${Math.round(ring.cx)},${Math.round(ring.cy)}，她点的是 ${expected.x},${expected.y}）`);
+    await until(() => door.ledger.all().includes('她选了：乙'), '账上记下她选了哪条');
+
+    await until(async () => (await stripStatus(page)).includes('小跟班在看'), '里面那层在递图的时候，外面那一条上亮起“小跟班在看”');
+    await until(async () => (await stripStatus(page)) === '', '认完了，标记灭掉');
+  } finally {
+    await close();
+  }
+}
+
+function theScript() {
+  const text = buildUserscript({ door: 'https://door.example/coplay', key: 'KEY123', matches: ['*://*.example.com/*'] });
+  assert.match(text, /^\/\/ ==UserScript==\n/, '是一份脚本扩展认得的脚本');
+  assert.match(text, /\/\/ @run-at +document-start\n/, '要赶在游戏之前进门');
+  assert.match(text, /\/\/ @inject-into +page\n/, '要住进页面自己的那个世界，才改得了它的画布');
+  assert.match(text, /\/\/ @match +\*:\/\/\*\.example\.com\/\*\n/);
+  assert.ok(text.includes('"door":"https://door.example/coplay"') && text.includes('"key":"KEY123"'), '门的地址和钥匙写在里面');
+  assert.doesNotThrow(() => new Function(text), '整份脚本是一段能跑的代码');
+}
+
+theScript();
+console.log('脚本本身：过（脚本扩展认得、赶在游戏之前、门和钥匙写在里面）');
+await onThePage();
+console.log('第一场：过（进门看一眼、她点了才看、字蹦完才递、连点只递一张、只抠画布；条种得上、她在条上打字就是亲手戳他）');
+await wipedCanvas();
+console.log('第二场：过（显卡画的、画完就擦的游戏：赶在前面进门抠得到，进门晚了靠录画布也看得见）');
+await inAFrame();
+console.log('第三场：过（游戏在内嵌框里：里面那层看、外面那层管条，圈画在她点的地方，账上记下她选了哪条）');

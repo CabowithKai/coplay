@@ -1,0 +1,46 @@
+// 蹲门口：给住在一个开着的窗口里的他用（Claude Code 这类能在后台跑命令、命令跑完会被叫醒的）。
+// 它一直等，等到小门来戳才把那段话打出来、然后退出；他读完、回完话，再跑一遍接着等。
+// 用法：node door/wait.mjs
+//   DOOR_URL   小门的地址，默认 http://127.0.0.1:6005
+//   DOOR_KEY   小门的钥匙；不写就读同一个文件夹下的 state/key.txt
+//   DOOR_STATE 小门用它换过存东西的文件夹的话，这里写同一个，钥匙就去那儿读
+//   WAIT_HOURS 最多蹲几个小时，默认 4。到点没人戳就说一声、退出
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const door = (process.env.DOOR_URL || 'http://127.0.0.1:6005').replace(/\/$/, '');
+const stateDir = process.env.DOOR_STATE ? path.resolve(process.env.DOOR_STATE) : path.join(HERE, 'state');
+const key = process.env.DOOR_KEY || (await readFile(path.join(stateDir, 'key.txt'), 'utf8').catch(() => '')).trim();
+if (!key) {
+  console.error('没有钥匙：先把小门开一回（它会自己配一把），或者用 DOOR_KEY 给一把');
+  process.exit(2);
+}
+
+const hours = Number(process.env.WAIT_HOURS) || 4;
+const until = Date.now() + hours * 3600_000;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+while (Date.now() < until) {
+  try {
+    // 小门自己最多让人等二十分钟，到点回一个空，那就再来等
+    const response = await fetch(`${door}/wait`, { headers: { 'x-door-key': key }, signal: AbortSignal.timeout(22 * 60_000) });
+    if (response.status === 401) {
+      console.error('钥匙不对');
+      process.exit(2);
+    }
+    const text = (await response.text()).trim();
+    if (response.ok && text) {
+      console.log(text);
+      process.exit(0);
+    }
+  } catch (error) {
+    if (error.name !== 'TimeoutError') {
+      console.error(`（小门没应：${error.cause?.code || error.message}）`);
+      process.exit(1);
+    }
+  }
+  await sleep(2000);
+}
+console.log(`（蹲了 ${hours} 个小时没人戳，先撤了）`);

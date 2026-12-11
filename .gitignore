@@ -1,0 +1,8 @@
+# 小门存东西的地方：钥匙、账本、浏览器的存档，都只属于这台机器
+door/state/
+node_modules/
+package-lock.json
+.env
+.DS_Store
+# 自家做试验用的脚本，不随工具发出去（lab/fixtures 是验收要用的假页面，留着）
+lab/*.mjs
