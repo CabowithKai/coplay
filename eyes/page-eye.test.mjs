@@ -342,6 +342,32 @@ async function writtenLow() {
   }
 }
 
+// 整页不滚、正文装在一个自己会滚的框里，开头一段长得把选项挤到了窗口底下：垫底要垫在那个框上，还要替她把选项送到那一条上面。
+async function writtenBox() {
+  const { door, reads, open, close } = await stage(() => []);
+  try {
+    const page = await open(`${fixture('text.html')}?box=1`);
+    await until(() => reads.length >= 1 && door.ledger.all().includes('选项：转身就跑'), '进门读的那一段');
+    await until(() => page.evaluate(() => Boolean(window.__coplayStrip && window.__coplayStrip.rect())), '那一条出来');
+    await until(() => page.evaluate(() => {
+      const bar = window.__coplayStrip.rect();
+      const links = [...document.querySelectorAll('#story a.choice')];
+      return links.length === 2 && links.every(link => link.getBoundingClientRect().bottom <= bar.y && link.getBoundingClientRect().top >= 0);
+    }), '选项被送到了那一条的上面，没被盖住', 15000);
+    const padding = await page.evaluate(() => ({
+      box: parseFloat(getComputedStyle(document.getElementById('story')).paddingBottom) || 0,
+      body: parseFloat(getComputedStyle(document.body).paddingBottom) || 0,
+      strip: window.__coplayStrip.rect().height,
+    }));
+    assert.ok(padding.box >= padding.strip, `垫底垫在正文滚动的那个框上（垫了 ${padding.box}，条高 ${Math.round(padding.strip)}）`);
+    assert.equal(padding.body, 0, '整页不滚，就不垫整页');
+    await page.getByText('跟他走').tap();
+    await until(() => door.ledger.all().includes('她选了：跟他走'), '她点得着选项');
+  } finally {
+    await close();
+  }
+}
+
 function theScript() {
   const text = buildUserscript({ door: 'https://door.example/coplay', key: 'KEY123', matches: ['*://*.example.com/*'] });
   assert.match(text, /^\/\/ ==UserScript==\n/, '是一份脚本扩展认得的脚本');
@@ -362,4 +388,5 @@ await inAFrame();
 console.log('第三场：过（游戏在内嵌框里：里面那层看、外面那层管条，圈画在她点的地方，账上记下她选了哪条）');
 await written();
 await writtenLow();
-console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记；那一条压在窗口底边，底下有字要点时自己挪到顶上）');
+await writtenBox();
+console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记；那一条压在窗口底边，底下有东西要点时自己挪到顶上，挪不了就替她把正文往上送）');

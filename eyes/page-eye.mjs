@@ -340,6 +340,33 @@ export function pageEye(config) {
     return { lines, links: links.slice(0, 40) };
   }
 
+  // 她接下来要点的东西：正文里最后一个看得见的链接或按钮。
+  function storyTail() {
+    const column = document.querySelector('#passages, tw-story, #story, main, article') || document.body;
+    let last = null;
+    for (const element of column.querySelectorAll(CLICKABLE)) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width && rect.height) last = element;
+    }
+    return last;
+  }
+  // 正文是在哪个框里滚的：从那个链接往上找头一个自己会滚的框；找不到，就是整页在滚。
+  function scrollerOf(element) {
+    for (let box = element && element.parentElement; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      const flow = getComputedStyle(box).overflowY;
+      if ((flow === 'auto' || flow === 'scroll') && box.clientHeight > 0) return box;
+    }
+    return document.body;
+  }
+  // 新字冒出来以后，她要点的东西要是被压在底边的那一条挡住了，替她把正文往上送一截（底下垫出来的那一截就是留给这个用的）。
+  function reveal() {
+    if (window.top !== window || !window.__coplayStrip) return;
+    const bar = window.__coplayStrip.rect();
+    if (!bar || bar.y < window.innerHeight / 2) return; // 那一条不在底边，挡不着
+    const tail = storyTail();
+    if (tail && tail.getBoundingClientRect().bottom > bar.y - 12) tail.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
   let known = new Set(); // 上回读的时候页面上有的那些行：只递新冒出来的
   let readingPage = false;
   let readAgain = false;
@@ -375,7 +402,11 @@ export function pageEye(config) {
         if (readAgain) continue;
         const fresh = now.lines.filter(line => !known.has(line));
         known = new Set(now.lines);
-        if (fresh.length) deliverText({ text: fresh.join('\n').slice(0, 6000), links: now.links });
+        if (fresh.length) {
+          deliverText({ text: fresh.join('\n').slice(0, 6000), links: now.links });
+          setTimeout(reveal, 100);
+          setTimeout(reveal, 1400); // 底下那一截可能刚垫上，再送一回
+        }
       } while (readAgain);
     } finally {
       readingPage = false;
@@ -486,10 +517,10 @@ export function pageEye(config) {
     }
     return false;
   }
-  // 那一条待在哪一边。压在底边的时候，给页面底下垫出它那么高的一截，正文最后几行滚得上来。
+  // 那一条待在哪一边。压在底边的时候，给正文滚动的那个框（多半是整页，有的游戏是页面里一个自己会滚的框）
+  // 底下垫出它那么高的一截，正文最后几行和选项才滚得上来。
   let textSide = 'bottom';
-  let padded = 0;
-  let ownPadding = null;
+  let cushion = null; // 垫了底的那个框，和它原来的样子
   setInterval(() => {
     if (!document.body) return;
     const on = Boolean(window.__coplayStrip && textGame());
@@ -501,10 +532,17 @@ export function pageEye(config) {
       else if (textSide === 'top' && high && !low) textSide = 'bottom';
     }
     const need = on && textSide === 'bottom' ? stripHeight() + 20 : 0;
-    if (need === padded) return;
-    if (ownPadding === null) ownPadding = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
-    document.body.style.paddingBottom = need ? `${ownPadding + need}px` : '';
-    padded = need;
+    const box = need ? scrollerOf(storyTail()) : null;
+    if (cushion && (cushion.box !== box || cushion.need !== need)) {
+      cushion.box.style.paddingBottom = cushion.own;
+      cushion = null;
+    }
+    if (box && !cushion) {
+      const own = box.style.paddingBottom;
+      const base = parseFloat(getComputedStyle(box).paddingBottom) || 0;
+      box.style.paddingBottom = `${base + need}px`;
+      cushion = { box, own, need };
+    }
   }, 1000);
   (async () => {
     let after = 0;

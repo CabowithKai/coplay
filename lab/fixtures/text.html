@@ -23,8 +23,18 @@
     document.getElementById('side').style.display = 'none';
     document.getElementById('story').style.paddingTop = '66vh';
   }
+  // 带 ?box=1：整页不滚，正文装在一个自己会滚的框里，开头一段很长（有的游戏就是这么排的），用来验选项会不会被那一条盖住
+  const boxed = new URLSearchParams(location.search).has('box');
+  if (boxed) {
+    document.body.style.cssText += 'height:100vh;overflow:hidden;display:flex;flex-direction:column;';
+    document.getElementById('story').style.cssText += 'flex:1;overflow-y:scroll;margin:0 auto;width:100%;box-sizing:border-box;';
+  }
+  const opening = boxed
+    ? Array.from({ length: 16 }, (_, index) => `第 ${index + 1} 段：雨还在下，走廊长得看不到头。`)
+    : ['雨下了一整夜。', '管家站在楼梯口，没有让开的意思。'];
+  const step = boxed ? 0 : 350;
   const pages = {
-    start: { text: ['雨下了一整夜。', '管家站在楼梯口，没有让开的意思。'], links: [['跟他走', 'hall'], ['转身就跑', 'run']] },
+    start: { text: opening, links: [['跟他走', 'hall'], ['转身就跑', 'run']] },
     hall: { text: ['他带你穿过长廊，墙上的画像一张比一张旧。'], links: [['继续', 'end']] },
     run: { text: ['你刚迈出一步，身后的门自己关上了。'], links: [['继续', 'end']] },
     end: { text: ['（完）'], links: [] },
@@ -40,7 +50,7 @@
         const paragraph = document.createElement('p');
         paragraph.textContent = line;
         story.insertBefore(paragraph, story.querySelector('a.choice'));
-      }, index * 350);
+      }, index * step);
     });
     setTimeout(() => {
       for (const [label, to] of page.links) {
@@ -50,7 +60,7 @@
         link.addEventListener('click', () => show(to));
         story.append(link);
       }
-    }, page.text.length * 350);
+    }, page.text.length * step);
   }
   document.getElementById('restart').addEventListener('click', () => { story.innerHTML = ''; show('start'); });
   show('start');
