@@ -377,15 +377,16 @@ export function pageEye(config) {
 
   // 二之二、读字的眼睛。游戏要是拿网页一段一段码出来的（Twine、ink 这一类），这一层没有画布可抠，可字本来就写在网页里：直接读。
   // 只读游戏自己的页面：游戏站的店面（itch.io 上的那些页）不读；这一层只是个壳、游戏装在里面的内嵌框里，也不读。
-  // 易次元整个站都不读：它的游戏全是画出来的，页面上的字是简介和评论。
-  const shopfront = /(^|\.)(itch\.io|avg\.163\.com)$/i.test(location.hostname);
+  // 易次元、闪艺、橙光整个站都不读：它们的游戏全是画出来的，页面上的字是简介、榜单和评论。
+  // 这一层要是一个看不见的小框（网站常在页面里藏几个，管分享、管通知），也不读：那里头读出来的是一堆代码。
+  const shopfront = /(^|\.)(itch\.io|avg\.163\.com|3000\.com|3000test\.com|66rpg\.com)$/i.test(location.hostname);
   const CLICKABLE = 'a, button, [role="button"], [role="link"], tw-link, input[type="button"], input[type="submit"], [onclick]';
   const labelOf = element => String(element.innerText || element.value || '').replace(/\s+/g, ' ').trim();
   let textSeen = { at: 0, yes: false }; // 这一层是不是这种游戏，一秒钟里只判断一回（那一条挪位置的时候会来问得很勤）
   function textGame() {
     const at = Date.now();
     if (at - textSeen.at < 1000) return textSeen.yes;
-    let yes = Boolean(!shopfront && document.body && !findCanvas());
+    let yes = Boolean(!shopfront && document.body && window.innerWidth >= 200 && window.innerHeight >= 150 && !findCanvas());
     if (yes) {
       for (const frame of document.querySelectorAll('iframe')) {
         const rect = frame.getBoundingClientRect();
@@ -697,7 +698,7 @@ parent.postMessage({ coplayRelay: 0 }, '*');
 `;
 
 // 游戏站的网址写在这儿。游戏本体要是装在另一个域名的内嵌框里，那个域名也得写上。
-export const DEFAULT_MATCHES = ['*://*.itch.io/*', '*://*.itch.zone/*', '*://avg.163.com/*'];
+export const DEFAULT_MATCHES = ['*://*.itch.io/*', '*://*.itch.zone/*', '*://avg.163.com/*', '*://*.3000.com/*', '*://*.66rpg.com/*'];
 
 // 包成一份能装进脚本扩展的脚本。
 export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '一起玩' }) {

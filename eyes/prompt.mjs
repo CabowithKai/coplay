@@ -104,7 +104,7 @@ function fixName(line) {
 // 模型回来的字，收拾成一行一条。
 export function tidy(text) {
   const lines = String(text || '').split('\n').map(line => fixName(line.trim())).filter(Boolean);
-  if (lines.length === 1 && /^无[。.]?$/.test(lines[0])) return [];
+  if (lines.length === 1 && /^[无無][。.]?$/.test(lines[0])) return [];
   return lines;
 }
 
@@ -122,7 +122,7 @@ export function parseOutput(raw) {
       lines.push(line);
     }
   }
-  if (lines.length === 1 && /^无[。.]?$/.test(lines[0])) return { lines: [], call: false, why: '' };
+  if (lines.length === 1 && /^[无無][。.]?$/.test(lines[0])) return { lines: [], call: false, why: '' };
   if (!lines.length) return { lines: [], call: false, why: '' };
   return { lines, call, why };
 }
