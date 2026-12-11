@@ -319,6 +319,29 @@ async function written() {
   }
 }
 
+// 字排在窗口下半截、顶上空着的页面：那一条压在底边会挡住选项，它得自己挪到顶上去。
+async function writtenLow() {
+  const { door, reads, open, close } = await stage(() => []);
+  try {
+    const page = await open(`${fixture('text.html')}?low=1`);
+    await until(() => reads.length === 1, '进门读的那一段');
+    await until(() => page.evaluate(() => { const bar = window.__coplayStrip && window.__coplayStrip.rect(); return Boolean(bar && bar.y < 60); }), '那一条挪到了窗口顶上');
+    const where = await page.evaluate(() => ({
+      strip: window.__coplayStrip.rect(),
+      links: [...document.querySelectorAll('#story a.choice')].map(link => link.getBoundingClientRect().toJSON()),
+      padding: parseFloat(getComputedStyle(document.body).paddingBottom) || 0,
+    }));
+    assert.equal(where.links.length, 2);
+    for (const link of where.links) assert.ok(link.top >= where.strip.y + where.strip.height || link.bottom <= where.strip.y, `选项没有被那一条挡住（选项在 ${Math.round(link.top)}，条从 ${Math.round(where.strip.y)} 到 ${Math.round(where.strip.y + where.strip.height)}）`);
+    assert.equal(where.padding, 0, '挪到顶上以后，页面底下不用再垫');
+    await page.getByText('跟他走').tap();
+    await until(() => door.ledger.all().includes('他带你穿过长廊，墙上的画像一张比一张旧。'), '她点得着选项，新字照样读进来');
+    assert.ok(door.ledger.all().includes('她选了：跟他走'));
+  } finally {
+    await close();
+  }
+}
+
 function theScript() {
   const text = buildUserscript({ door: 'https://door.example/coplay', key: 'KEY123', matches: ['*://*.example.com/*'] });
   assert.match(text, /^\/\/ ==UserScript==\n/, '是一份脚本扩展认得的脚本');
@@ -338,4 +361,5 @@ console.log('第二场：过（显卡画的、画完就擦的游戏：赶在前�
 await inAFrame();
 console.log('第三场：过（游戏在内嵌框里：里面那层看、外面那层管条，圈画在她点的地方，账上记下她选了哪条）');
 await written();
-console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记，那一条压在窗口底边）');
+await writtenLow();
+console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记；那一条压在窗口底边，底下有字要点时自己挪到顶上）');

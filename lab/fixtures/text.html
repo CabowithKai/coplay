@@ -13,11 +13,16 @@
 </style>
 </head>
 <body>
-<!-- 验收用的假游戏：字写在网页里，没有画布。网址带 ?append=1 是往下接着写（像 ink），不带就是整段换掉（像 Twine）。 -->
+<!-- 验收用的假游戏：字写在网页里，没有画布。网址带 ?append=1 是往下接着写（像 ink），不带就是整段换掉（像 Twine）；带 ?low=1 是字排在窗口下半截。 -->
 <div id="side"><a id="restart">重新开始</a> <a id="saves">存档</a></div>
 <div id="story"></div>
 <script>
   const append = new URLSearchParams(location.search).has('append');
+  // 带 ?low=1：字排在窗口下半截、顶上空着（像那些把字居中排的游戏），用来验那一条会不会自己让开
+  if (new URLSearchParams(location.search).has('low')) {
+    document.getElementById('side').style.display = 'none';
+    document.getElementById('story').style.paddingTop = '66vh';
+  }
   const pages = {
     start: { text: ['雨下了一整夜。', '管家站在楼梯口，没有让开的意思。'], links: [['跟他走', 'hall'], ['转身就跑', 'run']] },
     hall: { text: ['他带你穿过长廊，墙上的画像一张比一张旧。'], links: [['继续', 'end']] },

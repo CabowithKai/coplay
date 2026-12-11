@@ -454,25 +454,54 @@ export function pageEye(config) {
       const found = fit(left, top, left + spot.width * sx, top + spot.height * sy);
       if (found) return found;
     }
-    // 字写在网页里的游戏：没有画面可贴，那一条压在窗口底边上，跟正文那一栏一样宽。
+    // 字写在网页里的游戏：没有画面可贴，那一条压在窗口边上，跟正文那一栏一样宽。
+    // 平常压在底边；底边那一截有字、有按钮，顶上却空着的时候（字居中排的游戏就是这样），它挪到顶上去，不挡她要点的东西。
     if (textGame()) {
       const column = document.querySelector('tw-story, tw-passage, #passages, #story, .passage, main, article') || document.body;
       const rect = column.getBoundingClientRect();
-      const x = Math.max(0, rect.left);
-      const width = Math.min(view.viewWidth, rect.right) - x;
-      return width >= 240
-        ? Object.assign({ x, y: 0, width, height: view.viewHeight }, view)
-        : Object.assign({ x: 0, y: 0, width: view.viewWidth, height: view.viewHeight }, view);
+      const left = Math.max(0, rect.left);
+      const wide = Math.min(view.viewWidth, rect.right) - left;
+      const x = wide >= 240 ? left : 0;
+      const width = wide >= 240 ? wide : view.viewWidth;
+      const tall = stripHeight();
+      return textSide === 'top'
+        ? Object.assign({ x, y: tall + 16, width, height: Math.max(100, view.viewHeight - tall - 16) }, view)
+        : Object.assign({ x, y: 0, width, height: view.viewHeight }, view);
     }
     return null;
   };
-  // 那一条压在窗口底边上的时候，给页面底下垫出它那么高的一截，正文最后几行和选项才不会被它挡住。
+  const stripHeight = () => { const bar = window.__coplayStrip && window.__coplayStrip.rect(); return bar ? Math.ceil(bar.height) : 170; };
+  // 窗口里从 top 到 bottom 这一截有没有她要看、要点的东西：撒几排点下去，看每个点底下最上面那个元素（那一条自己不算）是不是字或者按钮。
+  function busy(top, bottom) {
+    const host = document.getElementById('coplay-strip');
+    for (let row = 0; row < 4; row += 1) {
+      for (let col = 1; col <= 5; col += 1) {
+        const x = (window.innerWidth * col) / 6;
+        const y = top + ((bottom - top) * (row + 0.5)) / 4;
+        const under = document.elementsFromPoint(x, y).find(element => element !== host);
+        if (!under || under === document.body || under === document.documentElement) continue;
+        if (under.closest(CLICKABLE)) return true;
+        for (const node of under.childNodes) if (node.nodeType === 3 && node.textContent.trim()) return true;
+      }
+    }
+    return false;
+  }
+  // 那一条待在哪一边。压在底边的时候，给页面底下垫出它那么高的一截，正文最后几行滚得上来。
+  let textSide = 'bottom';
   let padded = 0;
   let ownPadding = null;
   setInterval(() => {
-    const bar = window.__coplayStrip && document.body && textGame() ? window.__coplayStrip.rect() : null;
-    const need = bar ? Math.ceil(bar.height + 20) : 0;
-    if (need === padded || !document.body) return;
+    if (!document.body) return;
+    const on = Boolean(window.__coplayStrip && textGame());
+    if (on) {
+      const tall = stripHeight();
+      const low = busy(window.innerHeight - tall - 12, window.innerHeight);
+      const high = busy(0, tall + 22);
+      if (textSide === 'bottom' && low && !high) textSide = 'top';
+      else if (textSide === 'top' && high && !low) textSide = 'bottom';
+    }
+    const need = on && textSide === 'bottom' ? stripHeight() + 20 : 0;
+    if (need === padded) return;
     if (ownPadding === null) ownPadding = parseFloat(getComputedStyle(document.body).paddingBottom) || 0;
     document.body.style.paddingBottom = need ? `${ownPadding + need}px` : '';
     padded = need;
