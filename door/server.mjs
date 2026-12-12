@@ -17,7 +17,7 @@
 // 除了 /health，都要带钥匙：请求头 x-door-key，或者网址后面 ?k=
 // 网页里的脚本是从别的网站上来敲门的，所以每个回话都带着“谁来都接”的头；认的还是钥匙。
 //
-// 三种叫法：出选项了必叫；认字的小跟班觉得这一屏该叫（离他上次说话至少隔 gapPages 屏，他手里正拿着上一戳的时候不叫）；他有 everyPages 屏没说话了。
+// 四种叫法：出选项了必叫；出了大事（小跟班写“急”）必叫；认字的小跟班觉得这一屏该叫（离他上次说话至少隔 gapPages 屏，他手里正拿着上一戳的时候不叫）；他有 everyPages 屏没说话了。
 import http from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -323,19 +323,21 @@ export async function createDoor({
     expectBack(thinkMs + backMs);
   }
 
-  async function consider(fresh, call, why, options = 2) {
+  async function consider(fresh, call, why, options = 2, urgent = false) {
     pages += 1;
     // 只有一条的不算出选项（“签字”“继续”这种，只是让故事往下走的按钮）：要她挑的时候才叫他。
     if (options > 1 && fresh.some(text => /^选项[：:]/.test(text))) return raise('出选项了');
     if (poke) return undefined; // 已经有一戳在等他了，别连着戳
     // 他手里正拿着上一戳（还在看、还在想怎么回）的时候，小跟班觉得该叫也先不叫：等他回完话，她一抬头又是“他在想”，就成了一惊一乍。
+    // 大事（小跟班写的是“急”：死了人、出了车祸、真相揭开）不等：不管离他上次说话隔了几屏、他是不是还拿着上一戳，都记一戳，他一回门口就交给他。
+    if (call && urgent) return raise(why ? `出大事了：${why}` : '出大事了');
     if (call && !thinking && pages >= gapPages) return raise(why ? `我觉得该叫你：${why}` : '我觉得该叫你');
     if (pages >= everyPages) return raise(`攒了 ${pages} 屏`);
     return undefined;
   }
 
   // 认出来（或者读出来）的一屏：记账，看屏幕上有没有选项在等她，决定叫不叫他。回这一屏新记下的几行。
-  async function record(lines, call, why) {
+  async function record(lines, call, why, urgent) {
     const choices = lines.filter(text => /^选项[：:]/.test(text)).map(text => text.replace(/^选项[：:]\s*/, ''));
     const ticks = new Set(ledger.ticking(lines)); // 只是一个数在跳的那几行（她在加点、在买东西，数字一下一变）
     const fresh = await ledger.add(lines);
@@ -349,7 +351,7 @@ export async function createDoor({
     }
     // 数照样记账，可不算新的一屏：不然她每点一下加号，小跟班就要为同一屏再叫他一回。
     const moved = fresh.filter(text => !ticks.has(text));
-    if (moved.length) await consider(moved, call, why, choices.length);
+    if (moved.length) await consider(moved, call, why, choices.length, urgent);
     return fresh;
   }
 
@@ -364,8 +366,8 @@ export async function createDoor({
       .finally(() => rm(file, { force: true })); // 她的屏幕不留底，认完就删
     seeing.catch(() => {}); // 出错留给下面按顺序处理，别让它在排队时没人接
     const done = commit.then(async () => {
-      const { lines, call, why } = await seeing;
-      return record(lines, call, why);
+      const { lines, call, why, urgent } = await seeing;
+      return record(lines, call, why, urgent);
     });
     commit = done.catch(() => {});
     const fresh = await done;
@@ -385,7 +387,7 @@ export async function createDoor({
     const sorting = limit(() => sort({ text, links }, { ...eyes, context }))
       .catch(error => { log(`小跟班没分出选项来：${error.message || error}`); return { choices: [] }; });
     const done = commit.then(async () => {
-      const { choices: sorted, call, why } = await sorting;
+      const { choices: sorted, call, why, urgent } = await sorting;
       // 只挑出一条来，那是唯一的一条路，不是选择：不记成选项，也不为它叫他。
       const choices = sorted?.length > 1 ? sorted : [];
       // 按钮、链接自己的字（重新开始、存档、继续……）不算正文；其中是剧情选择的，挪到最后记成选项。
@@ -397,7 +399,7 @@ export async function createDoor({
         return !rest.replace(/[|·•/\\,，、。.:：;；()（）\[\]<>«»‹›→←↑↓-]+/g, '');
       };
       const prose = text.split('\n').map(line => line.trim()).filter(line => line && !onlyLabels(line));
-      return record([...prose, ...choices.map(choice => `选项：${choice}`)], call, why);
+      return record([...prose, ...choices.map(choice => `选项：${choice}`)], call, why, urgent);
     });
     commit = done.catch(() => {});
     const fresh = await done;

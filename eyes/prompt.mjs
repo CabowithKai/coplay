@@ -4,7 +4,7 @@ export const EXTRACT_PROMPT = [
   '提取画面中的剧情文本，每行一条，格式严格遵守：',
   '- 带说话人名牌的对话 → 名字：内容（名牌显示？？？就写 ？？？：内容）',
   '- 没有说话人的叙述文字 → 旁白：内容',
-  '- 玩家选择支：画面中间上下排开的两条或几条横条，每条一句短话，等着玩家点其中一条。横条可能是带边框的按钮，也可能只是一条半透明的底色、连边框都没有；这时候底部平常出对白的那个框多半不在。带引号也算选项，不算对话或旁白 → 选项：内容（每个选项单独一行，按从上到下的顺序）',
+  '- 玩家选择支：画面中间上下排开的两条或几条横条，每条一句短话，是摆给玩家挑的几种说法或做法（比如一条“一起回家”、一条“再等一会儿”），等着玩家点其中一条。横条可能是带边框的按钮，也可能只是一条半透明的底色、连边框都没有；这时候底部平常出对白的那个框多半不在。旁白和对白一次只出一段，不会同时摆出两三条分开的横条：看见这样分开的几条，就是选项。带引号也算选项，不算对话或旁白 → 选项：内容（每个选项单独一行，按从上到下的顺序）',
   '- 聊天界面（像聊天软件那样的气泡）：右侧气泡是玩家自己发的 → 我：内容；左侧气泡按旁边的名字标，同一个头像没再写名字就沿用上一个名字',
   '- 游戏给玩家的提示（数值变化、获得物品、章节标题、规则说明、图上的小注）→ 提示：内容',
   '示例输出：',
@@ -25,12 +25,13 @@ export const EXTRACT_PROMPT = [
 const WHEN_TO_CALL = [
   '有两个人在一起玩这个游戏，其中一个没在看屏幕，你替他盯着。叫他一回，他得放下手里的事过来看，她也得停下来等他，所以要省着叫：十屏里顶多一两屏该写是，拿不准就写否。',
   '这一屏上当场出了事才写是：剧情反转了、谜底揭开了；有人死了、伤了、被抓了，主角当场倒了大霉，或者要做一个要紧的决定；吓人的东西已经到了眼前；有一句话好笑到、气人到她一定想马上讲给他听。',
+  '出的是大事，就写急：有人死了、出了车祸、失踪了、被绑走了，凶手或者谁的真面目当场揭开，整个故事翻了过来。她看到这一屏会喊出声的那种。急很少见，一章里顶多一两回。',
   '只是气氛、铺垫、伏笔、悬念、“好像不太对劲”，写否：恐怖游戏屏屏阴森，悬疑游戏句句是悬念，这些不算出事。游戏给玩家的提示、须知、说明、加载时的话、数值和菜单，也写否。前情里已经出过的事，这一屏只是接着往下说，也写否。',
 ];
 
 // 小跟班的差事：认完字，顺便说一句这一屏值不值得把他叫出来。
 export const VERDICT_RULE = [
-  '全部抄完以后，另起最后一行，写 叫他：是 或 叫他：否，后面可以跟一个逗号和不超过十个字的理由。',
+  '全部抄完以后，另起最后一行，写 叫他：急、叫他：是 或 叫他：否，后面可以跟一个逗号和不超过十个字的理由。',
   ...WHEN_TO_CALL,
   '画面没有剧情文本、只输出 无 的时候，不用写这一行。',
 ].join('\n');
@@ -72,7 +73,7 @@ export const SORT_PROMPT = [
   '界面按钮不算：重新开始、撤销、返回、存档、读档、设置、全屏、分享、切换语言、作者和网站的链接这一类，都不要输出。',
   '只有一条可点、而且只是让故事接着往下走的（继续、下一页、Next、Continue、一个箭头，或者唯一的一条路），不算选择，也不要输出。',
   '一条剧情选择都没有，就不输出选项行。',
-  '然后另起最后一行，写 叫他：是 或 叫他：否，后面可以跟一个逗号和不超过十个字的理由。',
+  '然后另起最后一行，写 叫他：急、叫他：是 或 叫他：否，后面可以跟一个逗号和不超过十个字的理由。',
   ...WHEN_TO_CALL,
   '除了这几行，什么都不要输出。',
 ].join('\n');
@@ -87,16 +88,17 @@ export function buildSortPrompt({ text = '', links = [], context = [] } = {}) {
 // 它答回来的几行，收成 { choices, call, why }。choices 一定是 links 里的原文；对不上的不要。
 export function parseSort(raw, links = []) {
   let call;
+  let urgent = false;
   let why = '';
   const choices = [];
   for (const line of tidy(raw)) {
-    const verdict = line.match(/^叫他[：:]\s*(是|否)[，,。.\s]*(.*)$/);
-    if (verdict) { call = verdict[1] === '是'; why = verdict[2].trim(); continue; }
+    const verdict = line.match(/^叫他[：:]\s*(急|是|否)[，,。.\s]*(.*)$/);
+    if (verdict) { call = verdict[1] !== '否'; urgent = verdict[1] === '急'; why = verdict[2].trim(); continue; }
     const option = line.match(/^选项[：:]\s*(.+)$/);
     const found = option && matchChoice(option[1], links);
     if (found && !choices.includes(found)) choices.push(found);
   }
-  return { choices, call, why };
+  return { choices, call, why, urgent };
 }
 
 // 名牌是一串问号时，模型偶尔会夹进一个怪字符，统一收成 ？？？。
@@ -115,15 +117,17 @@ export function tidy(text) {
   return lines;
 }
 
-// 把字幕和“叫不叫他”那一行分开。call 是 true / false，模型没写那一行就是 undefined。
+// 把字幕和“叫不叫他”那一行分开。call 是 true / false，模型没写那一行就是 undefined；它写的是“急”，urgent 就是 true。
 export function parseOutput(raw) {
   let call;
+  let urgent = false;
   let why = '';
   const lines = [];
   for (const line of tidy(raw)) {
-    const match = line.match(/^叫他[：:]\s*(是|否)[，,。.\s]*(.*)$/);
+    const match = line.match(/^叫他[：:]\s*(急|是|否)[，,。.\s]*(.*)$/);
     if (match) {
-      call = match[1] === '是';
+      call = match[1] !== '否';
+      urgent = match[1] === '急';
       why = match[2].trim();
     } else {
       lines.push(line);
@@ -131,5 +135,5 @@ export function parseOutput(raw) {
   }
   if (lines.length === 1 && /^[无無][。.]?$/.test(lines[0])) return { lines: [], call: false, why: '' };
   if (!lines.length) return { lines: [], call: false, why: '' };
-  return { lines, call, why };
+  return { lines, call, why, urgent };
 }
