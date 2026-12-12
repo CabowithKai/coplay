@@ -321,6 +321,14 @@ async function picks() {
     await ledger.add(['？？？：好。好。猜。猜。看。']);
     await ledger.add(['旁白：他笑了。']);
     assert.deepEqual(ledger.untold(), ['？？？：好。好。猜。猜。看。', '旁白：他笑了。'], '一截一截蹦出来的台词，只留最长的那一行');
+
+    // 快进重走：很久以前记过的长句子不再记；短句子和选项照旧。
+    const long = '旁白：黄昏的余晖落在地面，有位少女站在栏杆之外。';
+    await ledger.add([long, '你：……']);
+    for (let index = 0; index < 20; index += 1) await ledger.add([`旁白：这是中间隔着的第 ${index} 句，凑够二十句。`]);
+    assert.deepEqual(await ledger.add([long]), [], '隔了二十行又出现的长句子，是快进重走，不再记');
+    assert.deepEqual(await ledger.add(['你：……']), ['你：……'], '短句子哪儿都有，隔远了照样记');
+    assert.deepEqual(await ledger.add(['选项：甲', '选项：丙']), ['选项：甲', '选项：丙'], '走回同一个岔口，选项照旧整屏记');
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

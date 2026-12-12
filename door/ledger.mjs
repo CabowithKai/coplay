@@ -41,6 +41,10 @@ export async function openLedger(dir) {
     // 选项是一屏一起算的：这一屏只要有一条选项是新的，整屏选项都记，免得读档重走时只剩半边。
     async add(lines) {
       const recent = new Set(entries.slice(-12).map(entry => squeeze(entry.text)));
+      // 快进、读档重走、打出结局从头再来的时候，早就记过的句子会再出现一遍：
+      // 往回多看几百行，见过的长句子就不再记。短句子（“……”“好。”这种）故事里哪儿都有，还是只看最近十几行。
+      // 选项照旧整屏算：走回同一个岔口，要让他知道。
+      const replayed = new Set(entries.slice(-600).map(entry => squeeze(entry.text)).filter(key => key.length >= 12));
       const isOption = text => /^选项[：:]/.test(text);
       const wholeMenu = lines.some(text => isOption(text) && !recent.has(squeeze(text)));
       const fresh = [];
@@ -49,7 +53,7 @@ export async function openLedger(dir) {
         const key = squeeze(text);
         if (!key || thisScreen.has(key)) continue;
         thisScreen.add(key);
-        if (recent.has(key) && !(wholeMenu && isOption(text))) continue;
+        if ((recent.has(key) || replayed.has(key)) && !(wholeMenu && isOption(text))) continue;
         recent.add(key);
         fresh.push({ t: new Date().toISOString(), text });
       }
