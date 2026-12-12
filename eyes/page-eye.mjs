@@ -597,10 +597,11 @@ export function pageEye(config) {
   // 窗口里从 top 到 bottom 这一截有没有她要看、要点的东西：撒几排点下去，看每个点底下最上面那个元素（那一条自己不算）是不是字或者按钮。
   function busy(top, bottom) {
     const host = document.getElementById('coplay-strip');
-    for (let row = 0; row < 4; row += 1) {
+    const rows = Math.max(4, Math.ceil((bottom - top) / 14)); // 一行字十几个像素高：点撒得再稀，就会从两条选项中间的缝里漏过去
+    for (let row = 0; row < rows; row += 1) {
       for (let col = 1; col <= 5; col += 1) {
         const x = (window.innerWidth * col) / 6;
-        const y = top + ((bottom - top) * (row + 0.5)) / 4;
+        const y = top + ((bottom - top) * (row + 0.5)) / rows;
         const under = document.elementsFromPoint(x, y).find(element => element !== host);
         if (!under || under === document.body || under === document.documentElement) continue;
         if (under.closest(CLICKABLE)) return true;

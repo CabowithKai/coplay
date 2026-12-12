@@ -117,7 +117,7 @@ function plantEars() {
 }
 
 // 游戏框旁边那一条：他说的话从左边浮出来，她在右边的小框里打字、回车，就是亲手戳他。
-// 它的高矮是定死的：话区永远三行高（话多了在里面滚），标记那一行不亮也占着地方。话多话少、标记亮不亮，它都不长不缩。
+// 它的高矮是定死的：话区永远四行高（话多了在里面滚），标记那一行不亮也占着地方。话多话少、标记亮不亮，它都不长不缩。
 // 位置认准了就不挪：游戏框正下方放得下就待下方，放不下待正上方，都放不下才压在窗口底边上（那时眼睛会把它那一块涂黑，不当游戏的字）。
 // 待定了一边，只要那一边还放得下就一直待着；真放不下了才换，要去的那一边还得宽裕出一截，免得卡在门槛上来回蹦。
 // 游戏全屏的时候它不出来。
@@ -131,8 +131,8 @@ export function plantStrip() {
   root.innerHTML = `<style>
     .bar { position: fixed; z-index: 2147483647; box-sizing: border-box; display: none; flex-direction: column; gap: 0.35em; padding: 0.6em 0.85em;
       background: #f6efe1; border: 0.12em solid #b9a283; border-radius: 0.7em; box-shadow: 0 0.12em 0.6em rgba(70, 50, 30, 0.22);
-      font: 17px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #3b2f25; }
-    .lines { position: relative; flex: none; min-width: 0; height: calc(4.5em + 0.35em); display: flex; flex-direction: column; gap: 0.18em;
+      font: 16px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #3b2f25; }
+    .lines { position: relative; flex: none; min-width: 0; height: calc(6em + 0.54em); display: flex; flex-direction: column; gap: 0.18em;
       overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .lines::-webkit-scrollbar { display: none; }
     .line { flex: none; white-space: pre-wrap; overflow-wrap: anywhere; transition: opacity 0.6s; }
@@ -166,7 +166,7 @@ export function plantStrip() {
     bar.style.display = 'flex';
     // 手机上开着“访问电脑版”的时候，整张网页是缩小了塞进屏幕的，字要跟着放大回来，不然小得看不清。
     const shrunk = Math.min(3.5, Math.max(1, window.innerWidth / ((window.screen && window.screen.width) || window.innerWidth)));
-    bar.style.fontSize = `${Math.round(17 * shrunk)}px`;
+    bar.style.fontSize = `${Math.round(16 * shrunk)}px`;
     bar.style.left = `${stage.x}px`;
     bar.style.width = `${stage.width}px`;
     const height = bar.offsetHeight;
@@ -195,7 +195,7 @@ export function plantStrip() {
       }
       while (lines.children.length > 3) lines.firstElementChild.remove();
       [...lines.children].forEach((line, index, all) => line.classList.toggle('old', index < all.length - 1));
-      // 最新一句从头露出来。它没占满三行的话，浏览器自己会停在最底下，上一句的尾巴跟着露。
+      // 最新一句从头露出来。它没占满四行的话，浏览器自己会停在最底下，上一句的尾巴跟着露。
       lines.scrollTop = lines.lastElementChild?.offsetTop ?? 0;
       place();
     },

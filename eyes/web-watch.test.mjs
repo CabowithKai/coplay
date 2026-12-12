@@ -189,7 +189,7 @@ async function theStrip() {
     await sleep(1500);
     assert.equal(seen.length, 1, '条上的字变来变去不算游戏画面变了，不多递图');
 
-    // 一句话长到三行都放不下：条照样不长高，话在里面滚，先露出这一句的开头。
+    // 一句话长到四行都放不下：条照样不长高，话在里面滚，先露出这一句的开头。
     const endless = '开头在这儿。' + '这一句长得没完没了，'.repeat(24) + '结尾在这儿。';
     await fetch(`${base}/say`, { method: 'POST', headers, body: endless });
     await until(() => {
@@ -203,12 +203,12 @@ async function theStrip() {
       return { head: Math.abs(last.getBoundingClientRect().top - area.getBoundingClientRect().top), more: area.scrollHeight - area.clientHeight };
     });
     assert.ok(scrolled.head < 2 && scrolled.more > 20, `太长的一句从头露出来，剩下的在话区里往下滚着看（头离话区顶 ${scrolled.head}，还能滚 ${scrolled.more}）`);
-    await unmoved('话长到三行放不下');
+    await unmoved('话长到四行放不下');
 
     // 换边：只有真放不下了才换，换过去就待住，原来那边又宽敞了也不蹦回来。
     const tall = Math.round(empty.strip.height);
     assert.equal(empty.side, 'below');
-    await page.evaluate(() => { document.querySelector('header').style.height = '220px'; }); // 游戏框往下挪，上面腾出一大块
+    await page.evaluate(() => { document.querySelector('header').style.height = '200px'; }); // 游戏框往下挪，上面腾出一大块
     await sleep(500);
     let now = await measure();
     assert.equal(now.side, 'below', '下面还放得下，上面再宽敞也不换');
