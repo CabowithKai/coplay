@@ -129,28 +129,28 @@ export function plantStrip() {
   host.id = 'coplay-strip';
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>
-    .bar { position: fixed; z-index: 2147483647; box-sizing: border-box; display: none; flex-direction: column; gap: 6px; padding: 10px 14px;
-      background: #15131a; border: 1px solid #353043; border-radius: 12px;
-      font: 15px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #e8e2d9; }
-    .lines { position: relative; flex: none; min-width: 0; height: calc(4.5em + 6px); display: flex; flex-direction: column; gap: 3px;
+    .bar { position: fixed; z-index: 2147483647; box-sizing: border-box; display: none; flex-direction: column; gap: 0.35em; padding: 0.6em 0.85em;
+      background: #f6efe1; border: 0.12em solid #b9a283; border-radius: 0.7em; box-shadow: 0 0.12em 0.6em rgba(70, 50, 30, 0.22);
+      font: 17px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #3b2f25; }
+    .lines { position: relative; flex: none; min-width: 0; height: calc(4.5em + 0.35em); display: flex; flex-direction: column; gap: 0.18em;
       overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .lines::-webkit-scrollbar { display: none; }
     .line { flex: none; white-space: pre-wrap; overflow-wrap: anywhere; transition: opacity 0.6s; }
     .line:first-child { margin-top: auto; }
-    .line.him { color: #7fd4c1; }
-    .line.her { color: #f4a8b8; text-align: right; }
+    .line.him { color: #3b2f25; }
+    .line.her { color: #8a5a3c; text-align: right; }
     .line.old { opacity: 0.45; }
-    .line.hint { color: #8f8798; }
-    .status { flex: none; display: flex; align-items: center; gap: 8px; height: 1.5em; font-size: 13px; color: #8f8798; visibility: hidden; }
+    .line.hint { color: #a59786; }
+    .status { flex: none; display: flex; align-items: center; gap: 0.5em; height: 1.5em; font-size: 0.82em; color: #a59786; visibility: hidden; }
     .status.on { visibility: visible; }
-    .status.thinking { color: #7fd4c1; }
-    .status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .status.thinking { color: #9a6b3f; }
+    .status i { width: 0.5em; height: 0.5em; border-radius: 50%; background: currentColor; }
     .status.on i { animation: pulse 1.1s ease-in-out infinite; }
     @keyframes pulse { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
-    input { flex: none; width: 100%; box-sizing: border-box; padding: 6px 13px; border: 1px solid #353043; border-radius: 999px;
-      background: transparent; color: #f4a8b8; font: inherit; outline: none; }
-    input:focus { border-color: #f4a8b8; }
-    input::placeholder { color: #8f8798; }
+    input { flex: none; width: 100%; box-sizing: border-box; padding: 0.38em 0.8em; border: 0.09em solid #c9b79a; border-radius: 999px;
+      background: #fffaf0; color: #3b2f25; font: inherit; outline: none; }
+    input:focus { border-color: #8a745a; }
+    input::placeholder { color: #b3a595; }
   </style>
   <div class="bar"><div class="lines"><div class="line hint">他的话会落在这儿。</div></div><div class="status"><i></i><span></span></div><input placeholder="跟他说…" maxlength="300"></div>`;
   const bar = root.querySelector('.bar');
@@ -164,6 +164,9 @@ export function plantStrip() {
     const stage = window.__coplayFindStage ? window.__coplayFindStage() : null;
     if (!stage || document.fullscreenElement) { bar.style.display = 'none'; return; }
     bar.style.display = 'flex';
+    // 手机上开着“访问电脑版”的时候，整张网页是缩小了塞进屏幕的，字要跟着放大回来，不然小得看不清。
+    const shrunk = Math.min(3.5, Math.max(1, window.innerWidth / ((window.screen && window.screen.width) || window.innerWidth)));
+    bar.style.fontSize = `${Math.round(17 * shrunk)}px`;
     bar.style.left = `${stage.x}px`;
     bar.style.width = `${stage.width}px`;
     const height = bar.offsetHeight;
@@ -196,7 +199,7 @@ export function plantStrip() {
       lines.scrollTop = lines.lastElementChild?.offsetTop ?? 0;
       place();
     },
-    // 两种标记：小跟班正在认这一屏（灰的）；他被叫来了、正在想（青的）。她看见青的，就知道这一幕他有话说，等一下。
+    // 两种标记：小跟班正在认这一屏（浅的）；他被叫来了、正在想（深一点的）。她看见它变深，就知道这一幕他有话说，等一下。
     status({ reading, thinking }) {
       status.classList.toggle('on', Boolean(reading || thinking));
       status.classList.toggle('thinking', Boolean(thinking));
