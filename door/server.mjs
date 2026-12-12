@@ -322,9 +322,10 @@ export async function createDoor({
     expectBack(thinkMs + backMs);
   }
 
-  async function consider(fresh, call, why) {
+  async function consider(fresh, call, why, options = 2) {
     pages += 1;
-    if (fresh.some(text => /^选项[：:]/.test(text))) return raise('出选项了');
+    // 只有一条的不算出选项（“签字”“继续”这种，只是让故事往下走的按钮）：要她挑的时候才叫他。
+    if (options > 1 && fresh.some(text => /^选项[：:]/.test(text))) return raise('出选项了');
     if (poke) return undefined; // 已经有一戳在等他了，别连着戳
     // 他手里正拿着上一戳（还在看、还在想怎么回）的时候，小跟班觉得该叫也先不叫：等他回完话，她一抬头又是“他在想”，就成了一惊一乍。
     if (call && !thinking && pages >= gapPages) return raise(why ? `我觉得该叫你：${why}` : '我觉得该叫你');
@@ -347,7 +348,7 @@ export async function createDoor({
     }
     // 数照样记账，可不算新的一屏：不然她每点一下加号，小跟班就要为同一屏再叫他一回。
     const moved = fresh.filter(text => !ticks.has(text));
-    if (moved.length) await consider(moved, call, why);
+    if (moved.length) await consider(moved, call, why, choices.length);
     return fresh;
   }
 

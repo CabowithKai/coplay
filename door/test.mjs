@@ -184,6 +184,8 @@ async function calm() {
       { lines: ['旁白：四。'], call: true, why: '还在出事' }, // 隔够两屏了，可他还没回话：不叫
       { lines: ['旁白：五。'], call: true, why: '刚说完' }, // 他刚说完话，重新数：第 1 屏，不叫
       { lines: ['旁白：六。'], call: true, why: '这回该了' }, // 第 2 屏：叫
+      { lines: ['选项：签字'] }, // 只有一条：只是让故事往下走的按钮，不算出选项
+      { lines: ['选项：进门', '选项：掉头'] }, // 两条：要她挑了，叫
     ]),
   });
   const headers = { 'x-door-key': door.key, 'content-type': 'image/png' };
@@ -210,6 +212,11 @@ async function calm() {
     assert.equal((await wait()).text, '', '他回到门口等着，没人戳就等到点');
     const words = JSON.parse((await send(`${base}/words?after=0`, { headers })).text);
     assert.equal(words.thinking, false, '他回到门口来等了，“他在想”就灭掉');
+
+    await shoot();
+    assert.match(await status(), /没有戳在等/, '只有一条的不算出选项');
+    await shoot();
+    assert.match((await wait()).text, /选项：签字\n选项：进门\n选项：掉头[\s\S]*【小跟班说】出选项了/);
   } finally {
     await close();
   }
