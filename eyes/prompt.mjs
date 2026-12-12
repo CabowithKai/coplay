@@ -135,8 +135,11 @@ export function parseOutput(raw) {
     }
   }
   if (lines.length === 1 && /^[无無][。.]?$/.test(lines[0])) return { lines: [], call: false, why: '' };
-  // 抄完字以后它偶尔会多写一句自己的判断（没带“叫他：”，也没有说话人）：那不是游戏里的字，末尾的这种行不要。
-  while (lines.length && !/^[^：:]{1,16}[：:]/.test(lines[lines.length - 1])) lines.pop();
+  // 它偶尔会在字幕中间或者末尾多写一句自己的话（“等等，这一行应该是……”“只是铺垫”），或者把“无”抄成一行字幕：
+  // 游戏里的字每一行都是“谁：说了什么”，没有说话人的、内容只有一个“无”字的，都不要。
+  const spoken = lines.filter(line => { const got = line.match(/^[^：:]{1,16}[：:]\s*(.*)$/); return Boolean(got) && got[1].trim() !== '' && !/^[无無][。.]?$/.test(got[1].trim()); });
+  lines.length = 0;
+  lines.push(...spoken);
   if (!lines.length) return { lines: [], call: false, why: '' };
   return { lines, call, why, urgent };
 }
