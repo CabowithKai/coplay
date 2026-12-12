@@ -127,6 +127,49 @@ async function pokes() {
   }
 }
 
+// 只是一个数在跳的提示（她在加点、在买东西）：照样记账，可不算新的一屏，不为它再叫他；交出去的时候同一个数只留最新的。
+async function counters() {
+  const { door, base, close } = await open({
+    everyPages: 3,
+    gapPages: 2,
+    waitMs: 300,
+    extract: scripted([
+      { lines: ['旁白：请分配你的点数。'] },
+      { lines: ['提示：可分配:100', '提示：魅力:0'], call: true, why: '要加点了' }, // 头一回见这两个数：算一屏，叫
+      { lines: ['提示：可分配:97', '提示：魅力:3'], call: true, why: '要加点了' }, // 往后只是数在跳：不算一屏，不叫
+      { lines: ['提示：可分配:58', '提示：魅力:42'], call: true, why: '要加点了' },
+      { lines: ['提示：可分配:47', '提示：魅力:53'], call: true, why: '要加点了' },
+      { lines: ['提示：好感度 +5'] }, // 带正负号的是一回一回的增减，每回都算新事
+      { lines: ['提示：好感度 +3'], call: true, why: '好感变了' },
+    ]),
+  });
+  const headers = { 'x-door-key': door.key, 'content-type': 'image/png' };
+  const shoot = () => send(`${base}/snap`, { method: 'POST', headers, body: fakeImage });
+  const wait = () => send(`${base}/wait`, { headers });
+  try {
+    await shoot();
+    await shoot();
+    const first = await wait();
+    assert.match(first.text, /旁白：请分配你的点数。\n提示：可分配:100\n提示：魅力:0/);
+    assert.match(first.text, /【小跟班说】我觉得该叫你：要加点了/);
+
+    assert.equal((await shoot()).text, '提示：可分配:97\n提示：魅力:3', '跳了的数照样记账');
+    await shoot();
+    await shoot();
+    assert.match((await send(`${base}/status`, { headers })).text, /没有戳在等/, '数在跳不算新的一屏：小跟班想叫也不叫，也不往“攒够几屏”里算');
+
+    await shoot();
+    assert.match((await send(`${base}/status`, { headers })).text, /没有戳在等/);
+    await shoot();
+    const second = await wait();
+    assert.match(second.text, /提示：可分配:47\n提示：魅力:53\n提示：好感度 \+5\n提示：好感度 \+3/, '同一个数只交最新的；带正负号的每回都交');
+    assert.doesNotMatch(second.text, /可分配:97|可分配:58|魅力:3\n|魅力:42/);
+    assert.match(second.text, /【小跟班说】我觉得该叫你：好感变了/);
+  } finally {
+    await close();
+  }
+}
+
 async function order() {
   // 先进门的那张认得慢，后进门的认得快：账上还得是进门的先后。
   const delays = [120, 10];
@@ -575,6 +618,8 @@ if (realAt >= 0) {
   console.log('门的规矩：过');
   await pokes();
   console.log('三种叫法和等戳：过');
+  await counters();
+  console.log('只是数字在跳的提示：照样记、不另叫、交出去只留最新的：过');
   await order();
   console.log('记账的先后：过');
   await picks();

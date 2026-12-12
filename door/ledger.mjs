@@ -8,7 +8,19 @@ const squeeze = text => String(text).replace(/\s+/g, '').replace(/[？！，：�
 
 // 有的台词是一截一截往外蹦的，中间还停顿，会被记成“好。”“好。好。”“好。好。猜。”一串。
 // 前一行要是后一行的开头，交出去的时候只留长的那一行。
-const collapse = list => list.filter((text, index) => !(index + 1 < list.length && list[index + 1].length > text.length && list[index + 1].startsWith(text)));
+// 游戏提示里会跳的数（剩余点数、血量、倒计时）：“提示：可分配:97”变成“提示：可分配:58”，只有数字不一样，其实是同一行。
+// 这样的两行有同一个“模样”（数字抹掉以后一样）。带正负号的（“好感度 +5”）是一回一回的增减，每回都是新事，不算。
+const shapeOf = text => {
+  const flat = squeeze(text);
+  return /^提示:/.test(flat) && /\d/.test(flat) && !/[+\-＋－]\d/.test(flat) ? flat.replace(/\d+/g, '#') : '';
+};
+const collapse = list => list.filter((text, index) => {
+  if (index + 1 < list.length && list[index + 1].length > text.length && list[index + 1].startsWith(text)) return false;
+  // 会跳的数只留最新的：后面十来行里同一个数又变了，前面这行就不交了。
+  const shape = shapeOf(text);
+  if (shape) for (let ahead = index + 1; ahead < list.length && ahead <= index + 12; ahead += 1) if (shapeOf(list[ahead]) === shape) return false;
+  return true;
+});
 
 export async function openLedger(dir) {
   await mkdir(dir, { recursive: true });
@@ -46,6 +58,11 @@ export async function openLedger(dir) {
         await appendFile(file, `${fresh.map(entry => JSON.stringify(entry)).join('\n')}\n`);
       }
       return fresh.map(entry => entry.text);
+    },
+    // 这一屏的字里，哪几行只是前面记过的数又跳了一下（要在记这一屏之前问）。
+    ticking(lines) {
+      const seen = new Set(entries.slice(-30).map(entry => shapeOf(entry.text)).filter(Boolean));
+      return lines.filter(text => { const shape = shapeOf(text); return Boolean(shape) && seen.has(shape); });
     },
     // 还没讲给他听的那一段。
     untold() { return collapse(entries.slice(told).map(entry => entry.text)); },

@@ -333,6 +333,7 @@ export async function createDoor({
   // 认出来（或者读出来）的一屏：记账，看屏幕上有没有选项在等她，决定叫不叫他。回这一屏新记下的几行。
   async function record(lines, call, why) {
     const choices = lines.filter(text => /^选项[：:]/.test(text)).map(text => text.replace(/^选项[：:]\s*/, ''));
+    const ticks = new Set(ledger.ticking(lines)); // 只是一个数在跳的那几行（她在加点、在买东西，数字一下一变）
     const fresh = await ledger.add(lines);
     if (choices.length) {
       if (!menu || menu.picked || menu.choices.join('\n') !== choices.join('\n')) menu = { choices, picked: false, gone: 0 };
@@ -342,7 +343,9 @@ export async function createDoor({
       menu.gone += 1;
       if (menu.gone >= 2) menu = null;
     }
-    if (fresh.length) await consider(fresh, call, why);
+    // 数照样记账，可不算新的一屏：不然她每点一下加号，小跟班就要为同一屏再叫他一回。
+    const moved = fresh.filter(text => !ticks.has(text));
+    if (moved.length) await consider(moved, call, why);
     return fresh;
   }
 
