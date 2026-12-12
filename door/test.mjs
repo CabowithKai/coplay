@@ -187,6 +187,7 @@ async function calm() {
       { lines: ['选项：签字'] }, // 只有一条：只是让故事往下走的按钮，不算出选项
       { lines: ['选项：进门', '选项：掉头'] }, // 两条：要她挑了，叫
       { lines: ['旁白：电话那头说，他出了车祸。'], call: true, urgent: true, why: '出车祸了' }, // 大事：他还拿着上一戳、也没隔够屏，照样记一戳
+      { lines: ['结局：BAD END'] }, // 打出结局：必叫
     ]),
   });
   const headers = { 'x-door-key': door.key, 'content-type': 'image/png' };
@@ -222,8 +223,29 @@ async function calm() {
     await shoot();
     assert.match(await status(), /有一戳在等：出大事了：出车祸了/, '大事不等：他手里拿着上一戳、离他上次说话才一屏，也记一戳');
     assert.match((await wait()).text, /旁白：电话那头说，他出了车祸。[\s\S]*【小跟班说】出大事了：出车祸了/);
+
+    await shoot();
+    assert.match((await wait()).text, /结局：BAD END[\s\S]*【小跟班说】打出结局了/, '打出结局必叫');
   } finally {
     await close();
+  }
+}
+
+// 隔了半天再开游戏，头一屏是标题画面：账上最后一行是很久以前的，这不算打出结局，不叫。
+async function staleTitle() {
+  const stateDir = await mkdtemp(path.join(tmpdir(), 'coplay-door-'));
+  await writeFile(path.join(stateDir, 'ledger.jsonl'), `${JSON.stringify({ t: new Date(Date.now() - 3600 * 1000).toISOString(), text: '旁白：昨天玩到这儿。' })}\n`);
+  const door = await createDoor({ stateDir, everyPages: 99, extract: scripted([{ lines: ['结局：回到了标题画面'] }]) });
+  await new Promise(resolve => door.server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${door.server.address().port}`;
+  const headers = { 'x-door-key': door.key, 'content-type': 'image/png' };
+  try {
+    await send(`${base}/snap`, { method: 'POST', headers, body: fakeImage });
+    assert.match((await send(`${base}/status`, { headers })).text, /没有戳在等/, '隔了很久才出现的标题画面不算打出结局');
+  } finally {
+    door.server.closeAllConnections();
+    await new Promise(resolve => door.server.close(resolve));
+    await rm(stateDir, { recursive: true, force: true });
   }
 }
 
@@ -679,6 +701,8 @@ if (realAt >= 0) {
   console.log('只是数字在跳的提示：照样记、不另叫、交出去只留最新的：过');
   await calm();
   console.log('不连着戳：他拿着上一戳时不叫、他说完话重新数屏：过');
+  await staleTitle();
+  console.log('打出结局必叫，隔了很久才见的标题画面不算：过');
   await order();
   console.log('记账的先后：过');
   await picks();

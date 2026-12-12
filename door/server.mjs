@@ -17,7 +17,7 @@
 // 除了 /health，都要带钥匙：请求头 x-door-key，或者网址后面 ?k=
 // 网页里的脚本是从别的网站上来敲门的，所以每个回话都带着“谁来都接”的头；认的还是钥匙。
 //
-// 四种叫法：出选项了必叫；出了大事（小跟班写“急”）必叫；认字的小跟班觉得这一屏该叫（离他上次说话至少隔 gapPages 屏，他手里正拿着上一戳的时候不叫）；他有 everyPages 屏没说话了。
+// 五种叫法：出选项了必叫；打出结局必叫；出了大事（小跟班写“急”）必叫；认字的小跟班觉得这一屏该叫（离他上次说话至少隔 gapPages 屏，他手里正拿着上一戳的时候不叫）；他有 everyPages 屏没说话了。
 import http from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -72,6 +72,8 @@ export function composeCall(lines, { reason, said } = {}) {
 }
 
 // 他不在门口蹲着、住在一个 OpenAI 兼容的地址后面时，开头先交给他的那段说明：这是怎么回事，话会落在哪儿，该怎么说。
+const ENDING_FRESH_MS = 5 * 60 * 1000; // 结局那一屏离上一行字最多隔多久，才算是刚打出来的
+
 export const COMPANION_INTRO = [
   '【小窗口】你正在和她一起玩一个网页上的文字游戏。你看不见画面，有一扇“小门”替你盯着屏幕，把新出现的字抄给你：',
   '【游戏字幕】是游戏里新出的旁白、对白和选项，“她选了：……”是她刚点的那一条；',
@@ -323,8 +325,9 @@ export async function createDoor({
     expectBack(thinkMs + backMs);
   }
 
-  async function consider(fresh, call, why, options = 2, urgent = false) {
+  async function consider(fresh, call, why, options = 2, urgent = false, ended = false) {
     pages += 1;
+    if (ended) return raise('打出结局了');
     // 只有一条的不算出选项（“签字”“继续”这种，只是让故事往下走的按钮）：要她挑的时候才叫他。
     if (options > 1 && fresh.some(text => /^选项[：:]/.test(text))) return raise('出选项了');
     if (poke) return undefined; // 已经有一戳在等他了，别连着戳
@@ -340,6 +343,7 @@ export async function createDoor({
   async function record(lines, call, why, urgent) {
     const choices = lines.filter(text => /^选项[：:]/.test(text)).map(text => text.replace(/^选项[：:]\s*/, ''));
     const ticks = new Set(ledger.ticking(lines)); // 只是一个数在跳的那几行（她在加点、在买东西，数字一下一变）
+    const before = ledger.lastTime();
     const fresh = await ledger.add(lines);
     if (choices.length) {
       if (!menu || menu.picked || menu.choices.join('\n') !== choices.join('\n')) menu = { choices, picked: false, gone: 0 };
@@ -351,7 +355,9 @@ export async function createDoor({
     }
     // 数照样记账，可不算新的一屏：不然她每点一下加号，小跟班就要为同一屏再叫他一回。
     const moved = fresh.filter(text => !ticks.has(text));
-    if (moved.length) await consider(moved, call, why, choices.length, urgent);
+    // 结局必叫。可得是玩着玩着打出来的：上一行字是几分钟之内记的才算。隔了半天再开游戏，头一屏就是标题画面，那不是结局。
+    const ended = moved.some(text => /^结局[：:]/.test(text)) && Date.now() - before < ENDING_FRESH_MS;
+    if (moved.length) await consider(moved, call, why, choices.length, urgent, ended);
     return fresh;
   }
 

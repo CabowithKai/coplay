@@ -64,6 +64,8 @@ export async function openLedger(dir) {
       const seen = new Set(entries.slice(-30).map(entry => shapeOf(entry.text)).filter(Boolean));
       return lines.filter(text => { const shape = shapeOf(text); return Boolean(shape) && seen.has(shape); });
     },
+    // 最后记下的那一行是什么时候记的（毫秒）；一行都没有就是 0。
+    lastTime() { const last = entries[entries.length - 1]; return last ? Date.parse(last.t) || 0 : 0; },
     // 还没讲给他听的那一段。
     untold() { return collapse(entries.slice(told).map(entry => entry.text)); },
     async markTold() {
