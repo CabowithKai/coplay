@@ -17,7 +17,7 @@
 // 除了 /health，都要带钥匙：请求头 x-door-key，或者网址后面 ?k=
 // 网页里的脚本是从别的网站上来敲门的，所以每个回话都带着“谁来都接”的头；认的还是钥匙。
 //
-// 三种叫法：出选项了必叫；认字的小跟班觉得这一屏该叫（离上次至少隔 gapPages 屏）；攒够 everyPages 屏。
+// 三种叫法：出选项了必叫；认字的小跟班觉得这一屏该叫（离他上次说话至少隔 gapPages 屏，他手里正拿着上一戳的时候不叫）；他有 everyPages 屏没说话了。
 import http from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -138,8 +138,8 @@ export async function createDoor({
   sort = realSort,
   companion,
   companionIntro = COMPANION_INTRO, // 头一回叫他时先交给他的那段说明
-  everyPages = 6, // 攒够几屏就叫他一次
-  gapPages = 2, // 小跟班自己想叫的时候，离上次至少隔几屏
+  everyPages = 30, // 他多少屏没说话了，就叫他一次
+  gapPages = 10, // 小跟班自己想叫的时候，离他上次说话至少隔几屏
   waitMs = 20 * 60 * 1000, // 他等戳最多等多久，到点回一个空，让他重新来等
   thinkMs = 90 * 1000, // 话交到他手里以后，那一条上的“他在想”最多亮多久
   backMs = 20 * 1000, // 他说完话以后，给他多久回到门口接着蹲
@@ -191,6 +191,7 @@ export async function createDoor({
   }
 
   function speak(who, text) {
+    if (who === 'him') pages = 0; // 他刚说过话：小跟班再想叫他，从这句话落下之后重新数屏，不是从把戳交给他那一刻数
     const item = { seq: wordSeq += 1, who, text };
     words.push(item);
     if (words.length > 60) words.shift();
@@ -325,7 +326,8 @@ export async function createDoor({
     pages += 1;
     if (fresh.some(text => /^选项[：:]/.test(text))) return raise('出选项了');
     if (poke) return undefined; // 已经有一戳在等他了，别连着戳
-    if (call && pages >= gapPages) return raise(why ? `我觉得该叫你：${why}` : '我觉得该叫你');
+    // 他手里正拿着上一戳（还在看、还在想怎么回）的时候，小跟班觉得该叫也先不叫：等他回完话，她一抬头又是“他在想”，就成了一惊一乍。
+    if (call && !thinking && pages >= gapPages) return raise(why ? `我觉得该叫你：${why}` : '我觉得该叫你');
     if (pages >= everyPages) return raise(`攒了 ${pages} 屏`);
     return undefined;
   }
@@ -495,6 +497,7 @@ export async function createDoor({
       expectBack(thinkMs + backMs);
       return undefined;
     }
+    setThinking(false); // 他回到门口来等了：上一戳他看完了，说没说话都算
     if (waiter) { // 只留最新来等的那一个
       clearTimeout(waiter.timer);
       reply(waiter.response, 200, '');

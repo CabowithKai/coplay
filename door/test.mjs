@@ -152,6 +152,7 @@ async function counters() {
     const first = await wait();
     assert.match(first.text, /旁白：请分配你的点数。\n提示：可分配:100\n提示：魅力:0/);
     assert.match(first.text, /【小跟班说】我觉得该叫你：要加点了/);
+    await send(`${base}/say`, { method: 'POST', headers, body: '魅力先别加。' });
 
     assert.equal((await shoot()).text, '提示：可分配:97\n提示：魅力:3', '跳了的数照样记账');
     await shoot();
@@ -165,6 +166,50 @@ async function counters() {
     assert.match(second.text, /提示：可分配:47\n提示：魅力:53\n提示：好感度 \+5\n提示：好感度 \+3/, '同一个数只交最新的；带正负号的每回都交');
     assert.doesNotMatch(second.text, /可分配:97|可分配:58|魅力:3\n|魅力:42/);
     assert.match(second.text, /【小跟班说】我觉得该叫你：好感变了/);
+  } finally {
+    await close();
+  }
+}
+
+// 不连着戳：他手里正拿着上一戳的时候，小跟班想叫也不叫；他说完话，从那句话之后重新数屏。
+async function calm() {
+  const { door, base, close } = await open({
+    everyPages: 99,
+    gapPages: 2,
+    waitMs: 300,
+    extract: scripted([
+      { lines: ['旁白：一。'], call: true, why: '早了' },
+      { lines: ['旁白：二。'], call: true, why: '出事了' }, // 隔够了：叫
+      { lines: ['旁白：三。'], call: true, why: '又出事了' }, // 他正看着上一戳
+      { lines: ['旁白：四。'], call: true, why: '还在出事' }, // 隔够两屏了，可他还没回话：不叫
+      { lines: ['旁白：五。'], call: true, why: '刚说完' }, // 他刚说完话，重新数：第 1 屏，不叫
+      { lines: ['旁白：六。'], call: true, why: '这回该了' }, // 第 2 屏：叫
+    ]),
+  });
+  const headers = { 'x-door-key': door.key, 'content-type': 'image/png' };
+  const shoot = () => send(`${base}/snap`, { method: 'POST', headers, body: fakeImage });
+  const wait = () => send(`${base}/wait`, { headers });
+  const status = async () => (await send(`${base}/status`, { headers })).text;
+  try {
+    await shoot();
+    await shoot();
+    assert.match((await wait()).text, /【小跟班说】我觉得该叫你：出事了/);
+
+    await shoot();
+    await shoot();
+    assert.match(await status(), /没有戳在等/, '他手里正拿着上一戳，小跟班想叫也不叫');
+
+    assert.equal((await send(`${base}/say`, { method: 'POST', headers, body: '看见了。' })).text, 'ok');
+    await shoot();
+    assert.match(await status(), /没有戳在等/, '他刚说完话，从那句话之后重新数屏');
+    await shoot();
+    const next = await wait();
+    assert.match(next.text, /旁白：三。\n旁白：四。\n旁白：五。\n旁白：六。/, '没叫他的那几屏，下回一起交给他');
+    assert.match(next.text, /【小跟班说】我觉得该叫你：这回该了/);
+
+    assert.equal((await wait()).text, '', '他回到门口等着，没人戳就等到点');
+    const words = JSON.parse((await send(`${base}/words?after=0`, { headers })).text);
+    assert.equal(words.thinking, false, '他回到门口来等了，“他在想”就灭掉');
   } finally {
     await close();
   }
@@ -620,6 +665,8 @@ if (realAt >= 0) {
   console.log('三种叫法和等戳：过');
   await counters();
   console.log('只是数字在跳的提示：照样记、不另叫、交出去只留最新的：过');
+  await calm();
+  console.log('不连着戳：他拿着上一戳时不叫、他说完话重新数屏：过');
   await order();
   console.log('记账的先后：过');
   await picks();
