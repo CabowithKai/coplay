@@ -21,7 +21,7 @@
 import http from 'node:http';
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -152,6 +152,10 @@ export async function createDoor({
   log = () => {},
 } = {}) {
   await mkdir(stateDir, { recursive: true });
+  // 她的屏幕不留底：截图认完就删。可小门要是被半路关掉，正认着的那几张来不及删，所以开门先扫一遍。
+  for (const name of await readdir(stateDir).catch(() => [])) {
+    if (/^(shot|pick)-\d+-\d+\.(png|jpe?g)$/.test(name)) await rm(path.join(stateDir, name), { force: true });
+  }
   const ledger = await openLedger(stateDir);
   const key = token || await loadOrMakeToken(stateDir);
   const keyBytes = Buffer.from(key);

@@ -235,7 +235,10 @@ async function calm() {
 async function staleTitle() {
   const stateDir = await mkdtemp(path.join(tmpdir(), 'coplay-door-'));
   await writeFile(path.join(stateDir, 'ledger.jsonl'), `${JSON.stringify({ t: new Date(Date.now() - 3600 * 1000).toISOString(), text: '旁白：昨天玩到这儿。' })}\n`);
+  await writeFile(path.join(stateDir, 'shot-1797097947870-291.jpg'), fakeImage); // 上回被半路关掉时没来得及删的截图
+  await writeFile(path.join(stateDir, 'pick-1797097947874-292.png'), fakeImage);
   const door = await createDoor({ stateDir, everyPages: 99, extract: scripted([{ lines: ['结局：回到了标题画面'] }]) });
+  assert.deepEqual((await readdir(stateDir)).filter(name => /^(shot|pick)-/.test(name)), [], '开门先把上回剩下的截图扫掉');
   await new Promise(resolve => door.server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${door.server.address().port}`;
   const headers = { 'x-door-key': door.key, 'content-type': 'image/png' };
