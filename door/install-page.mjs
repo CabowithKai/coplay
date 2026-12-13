@@ -38,6 +38,8 @@ export function installPage({ version = '' } = {}) {
   .back { display: inline-block; margin-top: 1.2em; color: #8a745a; font-size: 0.9em; text-decoration: underline; cursor: pointer;
     background: none; border: 0; padding: 0; font-family: inherit; }
   svg.draw { display: block; width: 100%; max-width: 20em; margin: 0.7em auto 0.2em; }
+  details.note summary { cursor: pointer; }
+  details.note p { margin: 0.6em 0 0; }
   .hide { display: none; }
 </style>
 </head>
@@ -92,7 +94,14 @@ export function installPage({ version = '' } = {}) {
 
   const play = '<p>打开你要玩的游戏。闪艺、橙光、易次元、itch 上的都行。</p>'
     + '<p>游戏画面底下会多出一块<b>米色的便签</b>。他的话落在那上面；你在「跟他说…」那一栏里打字、发送，就是叫他。</p>'
-    + '<div class="note">游戏还没开始的时候，便签不出来，角上会有个小牌子写着「他在」。点了开始，它才贴上去。</div>';
+    + '<div class="note">游戏还没开始的时候，便签不出来，角上会有个小牌子写着「他在」。点了开始，它才贴上去。</div>'
+  // 国内三家各自怎么开（收在一个能点开的小标题底下，不玩这三家的人不用看）
+  const three = '<details class="note"><summary><b>闪艺、橙光、易次元，各自怎么开</b>（点开看）</summary>'
+    + '<p><b>闪艺</b>：打开作品那一页，点画面上的「开始阅读」。要先登录。</p>'
+    + '<p><b>橙光</b>：打开作品那一页，点「在线看」。</p>'
+    + '<p><b>易次元</b>：打开游戏那一页，点画面上的「开始剧情」。要先登录。'
+    + '游戏里夹着的小段视频要是停着不动，点一下它上面的播放键，放完游戏就接上了。</p>'
+    + '<p>三家都一样：页面要是变成了手机版（游戏横过来、便签压在画面上），就是桌面版没开上，照下面那一条再做一遍。</p></details>';
 
   const flows = {
     inApp: [{ title: '这里装不了', body: '<p>你现在是在聊天软件里打开的这一页，它装不了东西。</p>'
@@ -111,7 +120,7 @@ export function installPage({ version = '' } = {}) {
         next: '装好了，下一步' },
       { title: '装脚本', script: true, body: '<p>点下面的按钮。会跳出一张<b>绿色的页面</b>，点上面的<b>「安装」</b>（以前装过就是「更新」）。</p>'
         + '<p>点完它会自己回到这里。</p>' },
-      { title: '装好了，去玩', done: true, body: play
+      { title: '装好了，去玩', done: true, body: play + three
         + '<div class="note">闪艺、橙光、易次元这三家，要先点右下角三条杠里的<b>「查看桌面网站」</b>，'
         + '再把游戏那一页重新打开一次。</div>' },
     ],
@@ -121,7 +130,7 @@ export function installPage({ version = '' } = {}) {
         + '<li>找到 <b>Tampermonkey</b> 或 <b>Violentmonkey</b>，点<b>添加</b></li><li>回到这一页</li></ol>',
         next: '装好了，下一步' },
       { title: '装脚本', script: true, body: '<p>点下面的按钮。会跳出一张安装页，点上面的<b>「安装」</b>。</p><p>点完回到这里。</p>' },
-      { title: '装好了，去玩', done: true, body: play
+      { title: '装好了，去玩', done: true, body: play + three
         + '<div class="note">闪艺、橙光、易次元这三家，要先在菜单里点<b>「桌面版网站」</b>，再把游戏那一页重新打开一次。</div>' },
     ],
     safari: [
@@ -135,7 +144,7 @@ export function installPage({ version = '' } = {}) {
       { title: '装脚本', script: true, body: '<p>点下面的按钮，会打开一屏密密麻麻的代码，别慌。</p>'
         + '<ol><li>再点地址栏<b>最左边的小图标</b></li><li>点 <b>Userscripts</b>，它问能不能访问，点<b>允许</b></li>'
         + '<li>出现一行 <b>Tap to install</b>，点它，再点 <b>Install</b></li><li>回到这一页</li></ol>' },
-      { title: '装好了，去玩', done: true, body: play
+      { title: '装好了，去玩', done: true, body: play + three
         + '<div class="note">头一回打开游戏页：点地址栏最左边的小图标，点 Userscripts，选<b>「始终允许」</b>、<b>「仅此网站」</b>，再刷新一下。'
         + '闪艺、橙光、易次元这三家，还要在同一个小图标里点<b>「请求桌面网站」</b>。</div>' },
     ],
@@ -147,7 +156,7 @@ export function installPage({ version = '' } = {}) {
         + '<a class="btn soft" href="https://violentmonkey.github.io/" target="_blank" rel="noopener">Violentmonkey（暴力猴）</a>',
         next: '装好了，下一步' },
       { title: '装脚本', script: true, body: '<p>点下面的按钮，扩展会弹出安装页，点<b>「安装」</b>。然后回到这一页。</p>' },
-      { title: '装好了，去玩', done: true, body: play },
+      { title: '装好了，去玩', done: true, body: play + three },
     ],
   };
   const name = inApp ? 'inApp' : edgeAndroid ? 'edge' : firefoxAndroid ? 'firefox' : android ? 'otherAndroid'
