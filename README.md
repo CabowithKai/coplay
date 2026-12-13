@@ -241,8 +241,10 @@ DOOR_PUBLIC=https://门牌 node door/server.mjs
 第三件，把安装地址准备好。它长这样，里面带着钥匙，等于这扇门的密码：
 
 ```bash
-echo "https://门牌/install/$(cat door/state/key.txt)/coplay.user.js"
+echo "https://门牌/install/$(cat door/state/key.txt)/"
 ```
+
+这是一张安装页。你把这条链接丢给她就行，不用在旁边一句一句念：她在手机上点开，页面会认出她用的是什么手机、什么浏览器，一次只摆眼下该做的那一步，最后自己验一下脚本装没装上，装上了会打个勾。她是在聊天软件里点开的话，页面会先叫她换到浏览器里打开。页面上那个“点这里装脚本”的大按钮，去的是同一个地址后面加 `coplay.user.js`，那才是脚本本身。
 
 怎么送到她手机上，你们自己定。她的手机和电脑是同一个 Apple 账号的话，把上面那条命令的结果接到 `| pbcopy`，她在手机上直接粘贴就行。苹果这个跨设备的剪贴板只留两分钟左右，过了就再复制一次。也可以画成二维码让她扫（Mac 上要装过 Xcode 的命令行工具，没装的话系统会弹窗问装不装）：
 
@@ -250,11 +252,11 @@ echo "https://门牌/install/$(cat door/state/key.txt)/coplay.user.js"
 swift door/qr.swift "安装地址" 码.png && open 码.png
 ```
 
-然后是她的：
+然后是她的。她照着安装页做就行，下面这四步就是页面上写给苹果手机的，留在这儿给你对照：
 
 1. 在 App Store 装 Userscripts（免费）。装完打开它；它要是让你选一个放脚本的文件夹（Set Userscripts Directory），随便选一个或者新建一个就行。
 2. 在 Safari 里随便开一个网页，点地址栏最左边的那个小图标（页面菜单，老一点的系统上是“大小 A”），进“管理扩展”，把 Userscripts 的开关拨上。
-3. 用 Safari 打开安装地址，页面上是一屏代码。再点页面菜单里的 Userscripts，它先问能不能访问这个网站，点允许；面板上出现一行 “Userscript Detected: Tap to install”，点它，滚到底，点 Install。
+3. 点安装页上的“点这里装脚本”，页面上是一屏代码。再点页面菜单里的 Userscripts，它先问能不能访问这个网站，点允许；面板上出现一行 “Userscript Detected: Tap to install”，点它，滚到底，点 Install。
 4. 打开游戏页，页面菜单里点 Userscripts，选“始终允许”，再选“仅此网站”，然后刷新。
 
 成了的样子和电脑上一样：游戏画面底下多出一块浅米色、带边框的对话框，里面有个写着“跟他说”的小框。游戏还停在封面上、没点开始的时候它不出来，只在进门的头几秒，在角上露一个小标签，写着“他在”；点了开始、画面出来了，它才贴上去。
@@ -281,7 +283,7 @@ curl -sL 游戏页的网址 | grep -o 'https://html-classic\.itch\.zone/html/[0-
 
 电脑上她想在自己平时的浏览器里玩：给浏览器装一个用户脚本扩展（Tampermonkey 或 Violentmonkey），打开 `http://127.0.0.1:6005/install/钥匙/coplay.user.js`，扩展会弹出安装页。小门就在本机，不用 https 的门牌。
 
-安卓手机：用能装扩展的浏览器。在真手机上装过的是 Edge：菜单里点“扩展”，在列出来的扩展里找到篡改猴（Tampermonkey），点“获取”。装好以后点它右边的三个点，里面有一个“允许用户脚本”的开关，要开着（装完默认就是开着的）。然后在 Edge 里打开带门牌的安装地址，篡改猴会弹出一张安装页，点“安装”。以后脚本出了新版，再打开一次同一个地址，按钮会变成“更新”，点完把游戏页刷新一下。Firefox 可以装 Violentmonkey 或 Tampermonkey，道理一样，还没在真手机上装过。门牌的道理和 iPhone 一样，要 https。
+安卓手机：把安装地址发给她，她用手机上随便哪个浏览器点开都行。不是 Edge 的话，安装页会先带她去应用商店装 Edge，再用 Edge 把这一页打开；到了 Edge 里，页面带着她装篡改猴、装脚本。下面是页面上那几步的底细。要用能装扩展的浏览器，在真手机上装过的是 Edge：菜单里点“扩展”，在列出来的扩展里找到篡改猴（Tampermonkey），点“获取”。装好以后点它右边的三个点，里面有一个“允许用户脚本”的开关，要开着（装完默认就是开着的）。然后点安装页上的“点这里装脚本”，篡改猴会弹出它自己的一张绿色页面，点“安装”。以后脚本出了新版，再打开一次安装地址，页面会说装着的是旧的一版，按钮变成“更新脚本”，点完把游戏页刷新一下。Firefox 可以装 Violentmonkey 或 Tampermonkey，道理一样，还没在真手机上装过。门牌的道理和 iPhone 一样，要 https。
 
 安卓还有一条走数据线的路，不用门牌：手机开着 USB 调试连上电脑，`adb devices` 里能看见它，然后运行 `DOOR_KEY=$(cat door/state/key.txt) node eyes/adb-watch.mjs`。电脑隔着线盯手机屏幕，她在哪个 App 里玩都行。这条路上手机里没有那一条，你的话就说在你们平时的窗口里。
 
@@ -334,6 +336,7 @@ curl -s -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/status
 | `GET /health` | 活着没有 |
 | `GET /relay` | 一张空网页，给眼睛转手用，不认钥匙。眼睛所在的网页不许脚本往外发东西时，眼睛把这一页嵌进去，要发的交给它，由它发给小门（只替小门自己这个地址转，钥匙在每一个请求里） |
 | `GET /coplay.user.js` | 住进网页的那份脚本，里面已经写好这扇门的地址和钥匙 |
+| `GET /install/钥匙/` | 安装页。她点开照着做；页面认设备和浏览器，一次摆一步，最后验脚本装没装上 |
 | `GET /install/钥匙/coplay.user.js` | 同一份脚本。有的脚本扩展只认以 `.user.js` 结尾的地址，所以另给一个把钥匙放在路径里的写法 |
 
 ## 放到 VPS 上
@@ -388,10 +391,10 @@ curl -s -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/status
 
    过两秒运行 `cat door.log`，里面有“小门开了”“他住在”“他是谁”“钥匙在”这几行就对了。`door.log` 就是小门的输出，出了事先看它。想让小门开机自己起来，把这条命令写成一个 systemd 服务。
 
-6. 把安装地址打出来，她在 SSH 工具里长按复制，到 Safari 里打开：
+6. 把安装地址打出来，她在 SSH 工具里长按复制，到手机的浏览器里打开，照着页面一步一步做：
 
    ```bash
-   echo "https://门牌/install/$(cat door/state/key.txt)/coplay.user.js"
+   echo "https://门牌/install/$(cat door/state/key.txt)/"
    ```
 
    剩下的照“她在 iPhone 上玩”里她的那四步，itch 的游戏框地址也在 VPS 上用那条 `curl` 找。那一节里的 `pbcopy` 和二维码是电脑上才有的，这里用不上。

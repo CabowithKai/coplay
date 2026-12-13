@@ -14,6 +14,7 @@
 //   GET  /health  活着没有
 //   GET  /coplay.user.js  住进网页的那份脚本（眼睛和那一条），里面已经写好这扇门的地址和钥匙，装进脚本扩展就能用；
 //                         有的扩展只认以 .user.js 结尾的网址，那就用 /install/<钥匙>/coplay.user.js
+//   GET  /install/<钥匙>/  安装页：她在手机上点开，照着屏幕一步一步装；页面自己认设备和浏览器，最后验脚本装没装上
 // 除了 /health，都要带钥匙：请求头 x-door-key，或者网址后面 ?k=
 // 网页里的脚本是从别的网站上来敲门的，所以每个回话都带着“谁来都接”的头；认的还是钥匙。
 //
@@ -26,7 +27,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { askAbout as realAsk, extract as realExtract, ownEnv, runQuiet, sortText as realSort } from '../eyes/extract.mjs';
-import { buildUserscript, DEFAULT_MATCHES, RELAY_PAGE } from '../eyes/page-eye.mjs';
+import { buildUserscript, DEFAULT_MATCHES, RELAY_PAGE, SCRIPT_VERSION } from '../eyes/page-eye.mjs';
+import { installPage } from './install-page.mjs';
 import { matchChoice, whichPrompt } from '../eyes/prompt.mjs';
 import { openLedger } from './ledger.mjs';
 
@@ -546,6 +548,8 @@ export async function createDoor({
     if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return undefined; }
     const install = /^\/install\/([^/]+)\/[^/]+\.user\.js$/.exec(url.pathname);
     if (install) url.searchParams.set('k', decodeURIComponent(install[1]));
+    const guide = /^\/install\/([^/]+)\/?$/.exec(url.pathname); // 安装页：钥匙也写在路径里，她只要点开一条链接
+    if (guide) url.searchParams.set('k', decodeURIComponent(guide[1]));
     try {
       if (request.method === 'GET' && url.pathname === '/health') return reply(response, 200, 'ok');
       if (request.method === 'GET' && url.pathname === '/relay') {
@@ -556,6 +560,13 @@ export async function createDoor({
       }
       if (!allowed(request, url)) return reply(response, 401, '钥匙不对');
       if (request.method === 'GET' && (install || url.pathname === '/coplay.user.js')) return userscript(request, response);
+      if (request.method === 'GET' && guide) {
+        // 地址末尾少了那一道斜杠的话补上：页面里是照着“同一个文件夹”去找脚本的。
+        if (!url.pathname.endsWith('/')) { response.writeHead(302, { location: `${prefix}${url.pathname}/` }); response.end(); return undefined; }
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        response.end(installPage({ version: SCRIPT_VERSION }));
+        return undefined;
+      }
       if (request.method === 'POST' && url.pathname === '/snap') return reply(response, 200, await snap(request));
       if (request.method === 'POST' && url.pathname === '/read') return reply(response, 200, await read(request));
       if (request.method === 'POST' && url.pathname === '/picked') return reply(response, 200, await picked(request));

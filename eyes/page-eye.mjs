@@ -688,7 +688,10 @@ export function pageEye(config) {
 // 一段可以直接在页面里跑的代码：眼睛先进门（它要赶在游戏之前），再种那一条。
 // 那一条照着 window.__coplayFindStage 摆，这个由眼睛在最外面那一层备好（它清楚游戏的画布到底在哪儿，不用像从外面看那样猜）。
 export function pageScript(config) {
+  const doorAt = String(config.door || '').replace(/\/$/, '');
   return `(() => {
+  // 小门自己的安装页上不干活，只留一个记号：那一页靠它知道脚本已经装上了、装的是哪一版。
+  if (${JSON.stringify(doorAt)} && location.href.indexOf(${JSON.stringify(`${doorAt}/install/`)}) === 0) { window.__coplayInstalled = ${JSON.stringify(SCRIPT_VERSION)}; return; }
   (${pageEye.toString()})(${JSON.stringify({ door: config.door, key: config.key, patience: config.patience })});
   (${plantStrip.toString()})();
 })();`;
@@ -720,14 +723,19 @@ parent.postMessage({ coplayRelay: 0 }, '*');
 // 游戏站的网址写在这儿。游戏本体要是装在另一个域名的内嵌框里，那个域名也得写上。
 export const DEFAULT_MATCHES = ['*://*.itch.io/*', '*://*.itch.zone/*', '*://avg.163.com/*', '*://*.3000.com/*', '*://*.66rpg.com/*'];
 
+// 脚本的版本号。脚本扩展靠它认新旧；安装页也拿它跟装着的那一份比。
+export const SCRIPT_VERSION = '0.3.0';
+
 // 包成一份能装进脚本扩展的脚本。
 export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '一起玩' }) {
   const head = [
     '// ==UserScript==',
     `// @name        ${name}`,
     '// @description 在网页文字游戏旁边放一条：他看得见你玩到哪儿，把话说在你眼前',
-    '// @version     0.2.2',
+    `// @version     ${SCRIPT_VERSION}`,
     ...matches.map(match => `// @match       ${match}`),
+    // 小门自己的安装页：脚本在那儿只留个记号（用 @include，因为门牌可能带端口，@match 不认端口）
+    `// @include     ${String(door || '').replace(/\/$/, '')}/install/*`,
     '// @run-at      document-start',
     '// @inject-into page',
     '// @grant       none',

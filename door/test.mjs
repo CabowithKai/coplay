@@ -668,6 +668,16 @@ async function fromAPage() {
     assert.ok(text.includes(`"door":"${base}"`) && text.includes(`"key":"${door.key}"`), '脚本里写好了这扇门的地址和钥匙');
     assert.equal((await send(`${base}/install/${door.key}/coplay.user.js`)).status, 200, '钥匙写在路径里的装法也认');
     assert.equal((await send(`${base}/install/wrong/coplay.user.js`)).status, 401);
+    const guide = await send(`${base}/install/${door.key}/`);
+    assert.equal(guide.status, 200, '安装页：钥匙写在路径里，点开一条链接就到');
+    assert.match(guide.text, /装到这台设备上[\s\S]*coplay\.user\.js[\s\S]*__coplayInstalled/, '安装页上有装脚本的按钮，也会认脚本留的记号');
+    assert.equal((await send(`${base}/install/wrong/`)).status, 401, '安装页也要钥匙');
+    const bare = await fetch(`${base}/install/${door.key}`, { redirect: 'manual' });
+    assert.equal(bare.status, 302, '地址末尾少一道斜杠就补上');
+    assert.equal(bare.headers.get('location'), `/install/${door.key}/`);
+    const viaPath = (await send(`${base}/install/${door.key}/coplay.user.js`)).text;
+    assert.match(viaPath, new RegExp(`@include\\s+${base.replace(/[.]/g, '\\.')}/install/\\*`), '脚本也认小门自己的安装页');
+    assert.match(viaPath, /__coplayInstalled/, '在安装页上留记号');
   } finally {
     await close();
   }
