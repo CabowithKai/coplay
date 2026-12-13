@@ -38,7 +38,10 @@ export function installPage({ version = '' } = {}) {
   .back { display: inline-block; margin-top: 1.2em; color: #8a745a; font-size: 0.9em; text-decoration: underline; cursor: pointer;
     background: none; border: 0; padding: 0; font-family: inherit; }
   svg.draw { display: block; width: 100%; max-width: 20em; margin: 0.7em auto 0.2em; }
-  details.note summary { cursor: pointer; }
+  details.note summary { cursor: pointer; list-style: none; }
+  details.note summary::-webkit-details-marker { display: none; }
+  details.note summary::before { content: '\\25B8\\00A0'; }
+  details.note[open] summary::before { content: '\\25BE\\00A0'; }
   details.note p { margin: 0.6em 0 0; }
   .hide { display: none; }
 </style>
@@ -137,17 +140,22 @@ export function installPage({ version = '' } = {}) {
     safari: [
       { title: '装一个小帮手：Userscripts', body: '<p>脚本要靠它才进得了网页。它是免费的。</p>'
         + '<a class="btn" href="https://apps.apple.com/app/userscripts/id1463298887">去 App Store 装 Userscripts</a>'
-        + '<ol><li>装完<b>打开它一次</b></li><li>它让你选一个放脚本的文件夹，<b>随便选一个</b>就行</li><li>回到这一页</li></ol>',
+        + '<ol><li>装完<b>打开它一次</b>。它会自己准备好放脚本的地方；老一点的版本会让你选一个文件夹，<b>随便选一个</b>就行</li><li>回到这一页</li></ol>',
         next: '装好了，下一步' },
       { title: '把小帮手打开', body: addressBar
         + '<ol><li>点地址栏<b>最左边的小图标</b></li><li>点<b>「管理扩展」</b></li>'
-        + '<li>把 <b>Userscripts</b> 的开关<b>拨上</b></li><li>点「完成」</li></ol>', next: '拨上了，下一步' },
+        + '<li>把 <b>Userscripts</b> 的开关<b>拨上</b></li><li>点右上角的<b>对勾</b>（老一点的系统上写的是「完成」）</li></ol>'
+        + '<div class="note">点开小图标，菜单里已经有 Userscripts 这一行，就是早就拨上了，直接下一步。</div>', next: '拨上了，下一步' },
       { title: '装脚本', script: true, body: '<p>点下面的按钮，会打开一屏密密麻麻的代码，别慌。</p>'
-        + '<ol><li>再点地址栏<b>最左边的小图标</b></li><li>点 <b>Userscripts</b>，它问能不能访问，点<b>允许</b></li>'
-        + '<li>出现一行 <b>Tap to install</b>，点它，再点 <b>Install</b></li><li>回到这一页</li></ol>' },
+        + '<ol><li>再点地址栏<b>最左边的小图标</b>，点 <b>Userscripts</b></li>'
+        + '<li>头一回它会问：「Userscripts」想访问这个网站。点<b>「允许一天」</b>或者<b>「始终允许…」</b>都行。点完要是什么都没出来，就再点一次小图标、再点 Userscripts</li>'
+        + '<li>弹出一块<b>黑色的面板</b>（它在中文手机上也是英文的），上面有一条<b>绿色的横条</b>，写着 Userscript Detected: <u>Tap to install</u>（以前装过的话是 Tap to re-install）。点<b>带下划线的那几个字</b>，点横条别处没反应</li>'
+        + '<li>把面板<b>滑到最底下</b>，点右边的 <b>Install</b></li>'
+        + '<li>点 Safari 左下角的<b>返回箭头</b>，回到这一页</li></ol>' },
       { title: '装好了，去玩', done: true, body: play + three
-        + '<div class="note">头一回打开游戏页：点地址栏最左边的小图标，点 Userscripts，选<b>「始终允许」</b>、<b>「仅此网站」</b>，再刷新一下。'
-        + '闪艺、橙光、易次元这三家，还要在同一个小图标里点<b>「请求桌面网站」</b>。</div>' },
+        + '<div class="note">头一回打开游戏页：点地址栏最左边的小图标，点 Userscripts。它问能不能访问这个网站，点<b>「始终允许…」</b>，再点带<b>「此网站」</b>的那一项，然后<b>刷新一下</b>。'
+        + '便签没出来的时候，也是先刷新一下游戏页。</div>'
+        + '<div class="note">闪艺、橙光、易次元这三家，还要切成桌面版：点最左边的小图标，点菜单右下角的<b>「···」</b>，再点<b>「请求桌面网站」</b>。</div>' },
     ],
     otherIos: [{ title: '请用 Safari 打开', body: '<p>苹果手机上只有 <b>Safari</b> 装得了脚本。</p>'
       + '<button class="btn" id="copy">复制这一页的地址</button><p>然后打开 Safari，点最底下那一栏，粘贴，前往。</p>' }],
