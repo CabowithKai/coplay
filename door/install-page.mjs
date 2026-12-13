@@ -55,8 +55,13 @@ export function installPage({ version = '' } = {}) {
   const ua = navigator.userAgent;
   const inApp = /MicroMessenger|QQ\\/|Weibo|DingTalk|AlipayClient|BytedanceWebview|aweme|NewsArticle/i.test(ua);
   const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const android = /Android/i.test(ua);
-  const edgeAndroid = android && /EdgA\\//.test(ua);
+  // 手机上开着“访问电脑版”的时候，浏览器会自称是一台电脑，网页也是缩小了塞进屏幕的：
+  // 认手机不能只听它自己报的名字，还要看它是不是一块能摸的小屏幕；字也要跟着放大回来。
+  const shrunk = Math.min(3.5, Math.max(1, window.innerWidth / ((window.screen && window.screen.width) || window.innerWidth)));
+  if (shrunk > 1.05) document.body.style.fontSize = Math.round(19 * shrunk) + 'px';
+  const phone = navigator.maxTouchPoints > 1 && Math.min(window.screen.width, window.screen.height) < 700;
+  const android = /Android/i.test(ua) || (phone && !ios);
+  const edgeAndroid = android && /Edg(A)?\\//.test(ua);
   const firefoxAndroid = android && /Firefox\\//.test(ua);
   const safari = ios && /Safari\\//.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
   const here = location.href.split('#')[0];
@@ -96,6 +101,7 @@ export function installPage({ version = '' } = {}) {
       + '<a class="btn" href="market://details?id=com.microsoft.emmx">去应用商店装 Edge</a>'
       + '<p>装好以后，回到这一页，点下面这个：</p>'
       + '<a class="btn" id="toEdge" href="#">用 Edge 打开这一页</a>'
+      + '<p>它要是弹出来问要不要打开 Edge，点<b>「允许」</b>。</p>'
       + '<div class="note">点了没反应？<button class="btn soft" id="copy">先复制这一页的地址</button>'
       + '然后自己打开 Edge，点最上面那一栏，粘贴，回车。</div>' }],
     edge: [
