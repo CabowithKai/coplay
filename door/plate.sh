@@ -152,6 +152,7 @@ say "门牌挂好了：$URL"
 say ''
 say '开小门的时候把它告诉小门：'
 say "  DOOR_PUBLIC=$URL node door/server.mjs"
+say '想让小门一直开着、机器重启也自己起来：把最后的 node door/server.mjs 换成 sh door/keep.sh，别的开关照旧写在前面。'
 say ''
 say "在手机的浏览器里打开 $URL/health ，看见 ok 就是从外面也进得来。"
 say "打不开的话，是 $PORT 这个口子从外面进不来：去服务商后台的防火墙放行它。"
