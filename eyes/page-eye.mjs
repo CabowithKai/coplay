@@ -14,6 +14,7 @@ export function pageEye(config) {
   window.__coplayEye = true;
   const door = String(config.door || '').replace(/\/$/, '');
   const key = String(config.key || '');
+  const patience = Number(config.patience) || 40000; // 取话的那一趟最多等多久（验收时会调短）
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   // 易次元的网页版（电脑站）见到触摸屏就不给开，只写一行“请前往APP阅读”。它是问浏览器“指针粗不粗、能不能悬停”来认的
   // （matchMedia 的 pointer: coarse / hover: none），所以抢在它前头替浏览器答一句“不是”。别的问法照实答。
@@ -65,25 +66,38 @@ export function pageEye(config) {
     ready.catch(() => { window.removeEventListener('message', hear); frame.remove(); if (relay === mine) relay = null; });
     return ready;
   }
-  async function handOver(url, init) {
+  async function handOver(url, init, signal) {
     await openRelay();
     const mine = relay;
     const id = mine.count += 1;
     const body = init.body instanceof Blob ? await init.body.arrayBuffer() : init.body;
     const back = await new Promise((resolve, reject) => {
       mine.waiting.set(id, { resolve, reject });
+      if (signal) signal.addEventListener('abort', () => { mine.waiting.delete(id); reject(new Error('等太久了')); }, { once: true });
       mine.frame.contentWindow.postMessage({ coplayRelay: 1, id, url, method: init.method || 'GET', headers: init.headers || {}, body }, doorOrigin);
     });
     // 回来的东西做成 fetch 回信的样子，这里用得着的只有这几样
     return { ok: back.ok, status: back.status, text: async () => back.text, json: async () => JSON.parse(back.text) };
   }
-  async function send(url, init = {}) {
-    if (!viaRelay) {
-      try { return await direct(url, init); } catch (error) { if (!doorOrigin || window.location.origin === doorOrigin) throw error; }
+  // 每一趟最多等多久。手机锁了屏、浏览器被切到后台的时候，连着小门的那一趟可能悄悄断掉，浏览器却不报错，
+  // 这一趟就永远等不回来。到点自己掐掉，让外头重来。holder 是给外头留的一只手：想提前掐，就调它的 control.abort()。
+  async function send(url, init = {}, limit = 90000, holder) {
+    const control = new AbortController();
+    if (holder) holder.control = control;
+    const timer = setTimeout(() => control.abort(), limit);
+    try {
+      if (!viaRelay) {
+        try { return await direct(url, Object.assign({}, init, { signal: control.signal })); } catch (error) {
+          // 等太久被掐掉的不算“这张网页不许往外发”，不为它改走转手那条路。
+          if (control.signal.aborted || !doorOrigin || window.location.origin === doorOrigin) throw error;
+        }
+      }
+      const answer = await handOver(url, init, control.signal);
+      viaRelay = true;
+      return answer;
+    } finally {
+      clearTimeout(timer);
     }
-    const answer = await handOver(url, init);
-    viaRelay = true;
-    return answer;
   }
   const post = (where, body, type) => send(`${door}${where}`, { method: 'POST', headers: { 'x-door-key': key, 'content-type': type }, body });
 
@@ -644,9 +658,13 @@ export function pageEye(config) {
     let after = 0;
     let state = -1;
     let first = true;
+    // 小门没有新话的时候会憋二十五秒再回。等到四十秒还没动静，多半是这一趟断了：掐掉重取。
+    // 她锁屏回来、从别的应用切回来的那一下也掐一回，他在这段工夫里说的话马上就补上。
+    const holding = { control: null, kicked: false };
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && holding.control) { holding.kicked = true; holding.control.abort(); } });
     for (;;) {
       try {
-        const response = await send(`${door}/words?after=${after}&state=${state}${first ? '' : '&wait=1'}`, { headers: { 'x-door-key': key } });
+        const response = await send(`${door}/words?after=${after}&state=${state}${first ? '' : '&wait=1'}`, { headers: { 'x-door-key': key } }, patience, holding);
         if (!response.ok) throw new Error(String(response.status));
         const told = await response.json();
         if (Number.isFinite(told.state)) state = told.state;
@@ -660,7 +678,8 @@ export function pageEye(config) {
         }
         first = false;
       } catch {
-        await sleep(3000);
+        await sleep(holding.kicked ? 300 : 3000);
+        holding.kicked = false;
       }
     }
   })();
@@ -670,7 +689,7 @@ export function pageEye(config) {
 // 那一条照着 window.__coplayFindStage 摆，这个由眼睛在最外面那一层备好（它清楚游戏的画布到底在哪儿，不用像从外面看那样猜）。
 export function pageScript(config) {
   return `(() => {
-  (${pageEye.toString()})(${JSON.stringify({ door: config.door, key: config.key })});
+  (${pageEye.toString()})(${JSON.stringify({ door: config.door, key: config.key, patience: config.patience })});
   (${plantStrip.toString()})();
 })();`;
 }
@@ -707,7 +726,7 @@ export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '
     '// ==UserScript==',
     `// @name        ${name}`,
     '// @description 在网页文字游戏旁边放一条：他看得见你玩到哪儿，把话说在你眼前',
-    '// @version     0.2.1',
+    '// @version     0.2.2',
     ...matches.map(match => `// @match       ${match}`),
     '// @run-at      document-start',
     '// @inject-into page',

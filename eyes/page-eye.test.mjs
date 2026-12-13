@@ -30,7 +30,7 @@ const { chromium } = await import(borrowed ? pathToFileURL(borrowed).href : 'pla
 
 // 一扇假眼睛的小门，加一个浏览器。extract 收到图就留下来，照 script 念字幕；ask 收到画了圈的图也留下来；
 // sort 收到读来的字也留下来，装作小跟班：按钮和单独一条“继续”不算，剩下两条以上的才是选项。
-async function stage(script, { slow = 0 } = {}) {
+async function stage(script, { slow = 0, patience } = {}) {
   const scratch = await mkdtemp(path.join(tmpdir(), 'coplay-page-'));
   const shots = [];
   const marked = [];
@@ -60,7 +60,7 @@ async function stage(script, { slow = 0 } = {}) {
     args: ['--disable-gpu', '--enable-unsafe-swiftshader'],
   });
   const lens = context.pages()[0] || await context.newPage(); // 一张空白页，专门用来把收到的图解开看
-  const script0 = pageScript({ door: base, key: door.key });
+  const script0 = pageScript({ door: base, key: door.key, patience });
   // late：等页面自己加载完了才把脚本塞进去（像从书签、分享菜单里点一下那样，进门晚了）
   const open = async (url, { late = false } = {}) => {
     const page = await context.newPage();
@@ -98,7 +98,27 @@ async function stage(script, { slow = 0 } = {}) {
     await new Promise(resolve => { door.server.closeAllConnections(); door.server.close(resolve); });
     await rm(scratch, { recursive: true, force: true });
   };
-  return { door, base, headers: { 'x-door-key': door.key }, shots, marked, reads, open, inspect, close };
+  return { door, base, headers: { 'x-door-key': door.key }, shots, marked, reads, open, inspect, close, context };
+}
+
+// 取话的那一趟悄悄断了（手机锁了屏、浏览器切到后台以后常这样，浏览器还不报错）：到点自己掐掉重取，他的话照样落到条上。
+async function stuckWords() {
+  const { base, headers, open, close, context } = await stage(() => ['旁白：第 1 张。'], { patience: 1200 });
+  try {
+    let hung = 0;
+    // 头一趟憋着等新话的请求，永远不给回信，装作这一趟断了。
+    await context.route('**/words?*', route => {
+      if (route.request().url().includes('wait=1') && hung === 0) { hung += 1; return undefined; }
+      return route.continue();
+    });
+    const page = await open(fixture('vn.html'));
+    await until(() => hung === 1, '憋着等新话的那一趟发出去了');
+    await fetch(`${base}/say`, { method: 'POST', headers, body: '我还在。' });
+    let shown = '';
+    await until(() => { stripText(page).then(text => { shown = text; }).catch(() => {}); return shown.includes('我还在。'); }, '那一趟断了以后，到点重取，他的话还是落到了条上');
+  } finally {
+    await close();
+  }
 }
 
 const stripText = page => page.evaluate(() => (window.__coplayStrip ? window.__coplayStrip.text() : ''));
@@ -442,4 +462,5 @@ await writtenBox();
 console.log('第四场：过（字写在网页里的游戏：不抠图直接读字，只递新冒出来的，她点的链接直接记；那一条压在窗口底边，底下有东西要点时自己挪到顶上，挪不了就替她把正文往上送）');
 await walled();
 await disguised();
-console.log('第五场：过（网页不许脚本往外发东西时，借小门的转手框照样递得出、取得回；易次元的电脑站上把触摸屏藏起来，它的页面不当成字的游戏读）');
+await stuckWords();
+console.log('第五场：过（网页不许脚本往外发东西时，借小门的转手框照样递得出、取得回；取话的那一趟断了，到点自己重来；易次元的电脑站上把触摸屏藏起来，它的页面不当成字的游戏读）');
