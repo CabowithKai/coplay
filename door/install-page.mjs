@@ -165,8 +165,11 @@ export function installPage({ version = '' } = {}) {
   const flow = flows[name];
   const scriptAt = flow.findIndex(step => step.script);
   let at = Math.min(recall(), flow.length - 1);
-  // 脚本已经在了：直接到最后一步。记号没了（卸掉了、换了浏览器）：从装脚本那一步之前算起。
-  if (installed() && scriptAt >= 0) at = flow.length - 1;
+  // 脚本已经在了、也是这扇门现在发的这一版：直接到最后一步。装着的是旧的一版：回到装脚本那一步，那儿会请她点“更新脚本”。
+  // 记号没了（卸掉了、换了浏览器）：从装脚本那一步之前算起。
+  const fresh = () => Boolean(installed()) && (!VERSION || installed() === VERSION);
+  if (scriptAt >= 0 && fresh()) at = flow.length - 1;
+  else if (scriptAt >= 0 && installed()) at = scriptAt;
   else if (flow[at] && flow[at].done) at = Math.max(0, scriptAt);
 
   function copyHere(button) {
@@ -184,7 +187,7 @@ export function installPage({ version = '' } = {}) {
     if (step.script) {
       const have = installed();
       if (have && have === VERSION) html += '<p class="ok">✓ 脚本装好了。</p>';
-      else if (have) html += '<p class="bad">装着的是旧的一版（' + have + '），点下面的按钮换成新的。</p>';
+      else if (have) html += '<p class="bad">装着的是旧的一版（' + have + '），现在是 ' + VERSION + '。点下面的按钮换成新的；跳出来的那一页上点「更新」或者「重新安装」。</p>';
       else if (sessionStorage.getItem('coplay-tried')) html += '<p class="bad">好像还没装上。再点一次；跳出来的那一页上要点「安装」。</p>';
       html += '<a class="btn" id="get" href="' + scriptUrl + '">' + (have && have !== VERSION ? '更新脚本' : '点这里装脚本') + '</a>';
       html += '<button class="btn soft" id="check">我装完了，验一下</button>';
@@ -218,12 +221,13 @@ export function installPage({ version = '' } = {}) {
   window.addEventListener('pageshow', event => { if (event.persisted) returned(); });
 
   // 记号是脚本在页面刚打开时留的，可有的扩展放得晚一点：等一等再认。
-  if (flow[at] && flow[at].script && installed()) { at = flow.length - 1; }
+  if (flow[at] && flow[at].script && fresh()) { at = flow.length - 1; }
   show();
   let waited = 0;
   const late = setInterval(() => {
     waited += 1;
-    if (installed() && scriptAt >= 0 && at <= scriptAt) { at = flow.length - 1; show(); clearInterval(late); }
+    // 记号晚到的：是这一版就到最后一步；是旧的一版就停在装脚本那一步，把“更新脚本”亮出来。
+    if (installed() && scriptAt >= 0 && at <= scriptAt) { at = fresh() ? flow.length - 1 : scriptAt; show(); clearInterval(late); }
     if (waited > 10) clearInterval(late);
   }, 300);
 })();

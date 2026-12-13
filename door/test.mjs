@@ -4,7 +4,33 @@ import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } fro
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import vm from 'node:vm';
 import { COMPANION_INTRO, createDoor } from './server.mjs';
+
+// 安装页上的那段脚本，拿一张假的页面跑一下，看它停在哪一步。记号可以一开门就有，也可以晚一点才到。
+function installCard(html, { mark = '', lateMark = '', step = 0 } = {}) {
+  const script = html.split('<script>')[1].split('</script>')[0];
+  const piece = () => ({ innerHTML: '', style: {}, classList: { toggle() {}, add() {}, remove() {} }, onclick: null });
+  const pieces = { card: piece(), dots: piece(), back: piece() };
+  const shelf = () => {
+    const data = new Map();
+    return { getItem: key => (data.has(key) ? data.get(key) : null), setItem: (key, value) => { data.set(key, String(value)); }, removeItem: key => { data.delete(key); } };
+  };
+  const window = { innerWidth: 360, screen: { width: 360, height: 800 }, addEventListener() {}, scrollTo() {} };
+  if (mark) window.__coplayInstalled = mark;
+  const localStorage = shelf();
+  localStorage.setItem('coplay-install-step', step);
+  let tick = null;
+  vm.runInNewContext(script, {
+    window, localStorage, sessionStorage: shelf(), URL,
+    navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/138.0 Mobile Safari/537.36 EdgA/138.0', maxTouchPoints: 5, platform: 'Linux armv81' },
+    document: { body: { style: {} }, hidden: false, getElementById: id => pieces[id] || null, addEventListener() {} },
+    location: { href: 'https://door.example/install/k/', host: 'door.example', pathname: '/install/k/', protocol: 'https:', reload() {} },
+    setInterval: fn => { tick = fn; return 1; }, clearInterval() {},
+  });
+  if (lateMark) { window.__coplayInstalled = lateMark; tick(); }
+  return pieces.card.innerHTML;
+}
 
 async function open(options) {
   const stateDir = await mkdtemp(path.join(tmpdir(), 'coplay-door-'));
@@ -678,6 +704,12 @@ async function fromAPage() {
     const viaPath = (await send(`${base}/install/${door.key}/coplay.user.js`)).text;
     assert.match(viaPath, new RegExp(`@include\\s+${base.replace(/[.]/g, '\\.')}/install/\\*`), '脚本也认小门自己的安装页');
     assert.match(viaPath, /__coplayInstalled/, '在安装页上留记号');
+    const now = guide.text.match(/const VERSION = "([^"]+)"/)[1];
+    assert.match(installCard(guide.text, { mark: now }), /这台设备上都装好了/, '装着的就是这一版：直接到最后一步');
+    assert.match(installCard(guide.text, { mark: '0.0.1', step: 2 }), /装着的是旧的一版（0\.0\.1）[\s\S]*更新脚本/, '装着旧的一版：回到装脚本那一步，请她更新');
+    assert.match(installCard(guide.text, { lateMark: '0.0.1', step: 1 }), /装着的是旧的一版（0\.0\.1）[\s\S]*更新脚本/, '记号晚到、又是旧的一版：也停在装脚本那一步');
+    assert.match(installCard(guide.text, { lateMark: now, step: 1 }), /这台设备上都装好了/, '记号晚到、是这一版：到最后一步');
+    assert.doesNotMatch(installCard(guide.text, { step: 2 }), /都装好了/, '记号没了：不说装好了');
   } finally {
     await close();
   }
