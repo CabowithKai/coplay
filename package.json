@@ -1,6 +1,6 @@
 {
   "name": "coplay",
-  "version": "0.1.0",
+  "version": "0.3.1",
   "description": "一起玩：她在网页上玩文字游戏，她的 AI 在旁边陪着",
   "private": true,
   "license": "MIT",
