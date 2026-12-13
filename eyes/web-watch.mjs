@@ -151,21 +151,36 @@ export function plantStrip() {
       background: #fffaf0; color: #3b2f25; font: inherit; outline: none; }
     input:focus { border-color: #8a745a; }
     input::placeholder { color: #b3a595; }
+    .tag { position: fixed; z-index: 2147483647; left: 0.7em; bottom: 0.7em; display: none; padding: 0.4em 0.8em; pointer-events: none;
+      background: #f6efe1; border: 0.12em solid #b9a283; border-radius: 0.7em; box-shadow: 0 0.12em 0.6em rgba(70, 50, 30, 0.22);
+      font: 14px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #8a745a; }
   </style>
-  <div class="bar"><div class="lines"><div class="line hint">他的话会落在这儿。</div></div><div class="status"><i></i><span></span></div><input placeholder="跟他说…" maxlength="300"></div>`;
+  <div class="bar"><div class="lines"><div class="line hint">他的话会落在这儿。</div></div><div class="status"><i></i><span></span></div><input placeholder="跟他说…" maxlength="300"></div><div class="tag">他在。游戏一开始，便签就出来。</div>`;
   const bar = root.querySelector('.bar');
   const lines = root.querySelector('.lines');
   const input = root.querySelector('input');
   const status = root.querySelector('.status');
+  const tag = root.querySelector('.tag');
+  const born = Date.now();
 
   let side = null; // 现在待在哪儿：below 游戏框下方，above 上方，edge 压着窗口底边
 
   function place() {
     const stage = window.__coplayFindStage ? window.__coplayFindStage() : null;
-    if (!stage || document.fullscreenElement) { bar.style.display = 'none'; return; }
-    bar.style.display = 'flex';
     // 手机上开着“访问电脑版”的时候，整张网页是缩小了塞进屏幕的，字要跟着放大回来，不然小得看不清。
     const shrunk = Math.min(3.5, Math.max(1, window.innerWidth / ((window.screen && window.screen.width) || window.innerWidth)));
+    if (!stage || document.fullscreenElement) {
+      bar.style.display = 'none';
+      // 页面上还没有游戏（多半是停在封面上，还没点开始）：进门后的头几秒露一个小标签。
+      // 她一看就知道脚本装上了、他在等着，不会以为眼睛丢了。过几秒自己收起来，不碍事。
+      const waited = Date.now() - born;
+      const standby = !stage && !document.fullscreenElement && waited > 1200 && waited < 9000;
+      tag.style.display = standby ? 'block' : 'none';
+      if (standby) tag.style.fontSize = `${Math.round(14 * shrunk)}px`;
+      return;
+    }
+    tag.style.display = 'none';
+    bar.style.display = 'flex';
     bar.style.fontSize = `${Math.round(16 * shrunk)}px`;
     bar.style.left = `${stage.x}px`;
     bar.style.width = `${stage.width}px`;

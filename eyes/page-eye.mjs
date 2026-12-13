@@ -707,7 +707,7 @@ export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '
     '// ==UserScript==',
     `// @name        ${name}`,
     '// @description 在网页文字游戏旁边放一条：他看得见你玩到哪儿，把话说在你眼前',
-    '// @version     0.2.0',
+    '// @version     0.2.1',
     ...matches.map(match => `// @match       ${match}`),
     '// @run-at      document-start',
     '// @inject-into page',
