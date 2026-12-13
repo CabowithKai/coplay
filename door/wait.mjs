@@ -22,6 +22,18 @@ const hours = Number(process.env.WAIT_HOURS) || 4;
 const slice = Number(process.env.WAIT_SLICE_MS) || 4 * 60_000; // 一口气等多久再松手重来（验收用得着把它调短）
 const until = Date.now() + hours * 3600_000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+// 小门在别的机器上的话（门牌是个网址），隔着网闪一下、小门重开一下都是常事：够不着就缓五秒再来，连着一分钟都够不着才撤。
+// 小门就在本机的话，够不着多半是它没开，马上说。
+const far = !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(door);
+let misses = 0;
+const missed = async why => {
+  misses += 1;
+  if (!far || misses >= 12) {
+    console.error(`（小门没应：${why}）`);
+    process.exit(1);
+  }
+  await sleep(5000);
+};
 
 while (Date.now() < until) {
   try {
@@ -36,12 +48,12 @@ while (Date.now() < until) {
       console.log(text);
       process.exit(0);
     }
+    if (response.ok) misses = 0;
+    else if (far) { await missed(`回的是 ${response.status}`); continue; }
   } catch (error) {
     const gaveUp = error.name === 'TimeoutError' || error.name === 'AbortError' || error.cause?.code === 'UND_ERR_HEADERS_TIMEOUT';
-    if (!gaveUp) {
-      console.error(`（小门没应：${error.cause?.code || error.message}）`);
-      process.exit(1);
-    }
+    if (gaveUp) misses = 0;
+    else { await missed(error.cause?.code || error.message); continue; }
   }
   await sleep(500);
 }
