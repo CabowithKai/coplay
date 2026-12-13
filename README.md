@@ -193,8 +193,8 @@ curl -X POST -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/ca
 | `DOOR_EVERY_PAGES` | 你多少屏没说话了，就叫你一次。嫌被叫得太勤就调大 | 30 |
 | `DOOR_GAP_PAGES` | 小跟班自己想叫你的时候，离你上次说话至少隔几屏。她嫌你冒头太勤就调大，嫌你太闷就调小 | 10 |
 | `DOOR_EYES` | 小跟班的认法，`claude` 或 `api` | claude |
-| `DOOR_EYES_MODEL` | 小跟班用哪个模型 | `claude` 那条路是 `claude-haiku-5-5`，`api` 那条路是 `gpt-4o-mini` |
-| `DOOR_EYES_BASE` `DOOR_EYES_KEY` | `api` 那条路的接口地址和钥匙 | 地址是 OpenAI 的，钥匙必须给 |
+| `DOOR_EYES_MODEL` | 小跟班用哪个模型 | `claude` 那条路是 `claude-haiku-5-5`；`api` 那条路没有默认，必须写 |
+| `DOOR_EYES_BASE` `DOOR_EYES_KEY` | `api` 那条路的接口地址和钥匙 | 没有默认，必须写 |
 | `DOOR_HIS_HOME` `DOOR_HIS_CMD` `DOOR_HIS_BASE` | 你住在哪儿，见上一节 | 不写就只等人来蹲门口 |
 | `DOOR_HIS_KEY` `DOOR_HIS_MODEL` `DOOR_HIS_BIN` `DOOR_HIS_WHO` | 住处的钥匙、模型、`claude` 的位置、写着你是谁的文件 | 用到哪种住处就写哪几样，写法见上一节 |
 | `DOOR_PUBLIC` | 手机这类外面的设备够得着这扇门的地址 | 照来敲门的人用的地址算 |
@@ -210,7 +210,7 @@ curl -X POST -H "x-door-key: $(cat door/state/key.txt)" http://127.0.0.1:6005/ca
 DOOR_EYES=api DOOR_EYES_BASE=https://接口地址/v1 DOOR_EYES_KEY=钥匙 DOOR_EYES_MODEL=能看图的模型名 node door/server.mjs
 ```
 
-单独试这条路，用 `COPLAY_API_BASE=…… COPLAY_API_KEY=…… COPLAY_MODEL=…… node eyes/extract.mjs api 截图.png`。小跟班认字的时候顺带判断这一屏值不值得叫你，它看错字、漏选项，你就跟着猜错，所以挑一个看字准的比挑一个便宜的要紧。这条路上不写模型名时用的是 `gpt-4o-mini`，它认花体字会看错，也漏过选项，只能垫个底，最好换一个更准的。
+单独试这条路，用 `COPLAY_API_BASE=…… COPLAY_API_KEY=…… COPLAY_MODEL=…… node eyes/extract.mjs api 截图.png`。小跟班认字的时候顺带判断这一屏值不值得叫你，它看错字、漏选项，你就跟着猜错，所以挑一个看字准的比挑一个便宜的要紧。这条路上小门不替你挑：接口地址、钥匙、模型名三样都要自己写，缺了哪样它会直说、不开门。
 
 截图在送去认之前会先缩小，省时间也省钱。缩图借的是系统里现成的工具：Mac 自带的 `sips`，别的系统上的 ImageMagick（`magick` 或 `convert`）或者 `ffmpeg`，哪个在就用哪个。一个都没有也能跑，小门会说一声，然后把原图照送。想点名用哪个，或者干脆不缩，用 `COPLAY_SHRINK`（`sips` / `magick` / `convert` / `ffmpeg` / `none`）。
 

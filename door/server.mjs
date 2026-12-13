@@ -600,6 +600,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (process.env.DOOR_EYES_MODEL) eyes.model = process.env.DOOR_EYES_MODEL;
   if (process.env.DOOR_EYES_BASE) eyes.base = process.env.DOOR_EYES_BASE;
   if (process.env.DOOR_EYES_KEY) eyes.key = process.env.DOOR_EYES_KEY;
+  // api 那条路不替人挑地址和模型：三样没写全就不开门，免得开了门小跟班却一屏都认不出来。
+  if (eyes.backend === 'api') {
+    const missing = [!eyes.base && 'DOOR_EYES_BASE（接口地址）', !eyes.key && 'DOOR_EYES_KEY（钥匙）', !eyes.model && 'DOOR_EYES_MODEL（模型名）'].filter(Boolean);
+    if (missing.length) {
+      console.error(`小跟班走 api 那条路，要自己写全三样。现在缺：${missing.join('、')}`);
+      process.exit(2);
+    }
+  }
   // 他住在哪儿，三选一；填了以后，没人蹲在 /wait 的时候小门会自己去叫他。
   // DOOR_HIS_HOME：他住在这台电脑的 claude 命令后面（-p），这里填他的那个文件夹（里面的 CLAUDE.md 和记忆会跟着他来）。
   // DOOR_HIS_CMD：他住在一条命令后面。话从标准输入喂进去，它打到标准输出上的就是回话（别家的命令行、自己写的小脚本都行）。

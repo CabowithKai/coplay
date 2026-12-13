@@ -53,8 +53,14 @@ export async function shrink(imagePath, dir, maxSide = 1600) {
   return same;
 }
 
-async function viaApi(imagePath, dir, { base = 'https://api.openai.com/v1', key, model = 'gpt-4o-mini', maxSide, ...ask } = {}) {
-  if (!key) throw new Error('api 这条路要一把钥匙（key）');
+// api 这条路不替人挑：接口地址、钥匙、模型名，三样都要自己给。缺了哪样，照直说。
+function needApi({ base, key, model }) {
+  const missing = [!base && '接口地址', !key && '钥匙', !model && '模型名'].filter(Boolean);
+  if (missing.length) throw new Error(`api 这条路要自己写全三样：接口地址、钥匙、模型名。现在缺：${missing.join('、')}`);
+}
+
+async function viaApi(imagePath, dir, { base, key, model, maxSide, ...ask } = {}) {
+  needApi({ base, key, model });
   const small = await shrink(imagePath, dir, maxSide);
   const image = await readFile(small);
   const body = JSON.stringify({
@@ -176,8 +182,8 @@ export async function askAbout(imagePath, prompt, { backend = 'claude', ...optio
 
 // 网页排版的游戏：字是眼睛从网页里直接读来的，不带图。这里只问小跟班两件事——页面上可点的那些里哪几条是剧情选择、
 // 这一段值不值得叫他——所以它答得快，正文再长也不用它重抄。
-async function wordsViaApi(prompt, { base = 'https://api.openai.com/v1', key, model = 'gpt-4o-mini' } = {}) {
-  if (!key) throw new Error('api 这条路要一把钥匙（key）');
+async function wordsViaApi(prompt, { base, key, model } = {}) {
+  needApi({ base, key, model });
   const { stdout } = await run('curl', [
     '-sS', '-m', '60', `${base.replace(/\/$/, '')}/chat/completions`,
     '-H', 'content-type: application/json',
