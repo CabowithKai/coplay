@@ -165,6 +165,10 @@ export function plantStrip() {
   const born = Date.now();
 
   let side = null; // 现在待在哪儿：below 游戏框下方，above 上方，edge 压着窗口底边
+  // 最新一句从头露出来。它没占满四行的话，浏览器自己会停在最底下，上一句的尾巴跟着露。
+  // 那一条还没露面的时候（页面刚载入、游戏还没开始）量不出位置：等它露面的那一下要再对一回，
+  // 不然露出来的是最旧的那几行，最新一句被切在底下。
+  const settle = () => { lines.scrollTop = lines.lastElementChild?.offsetTop ?? 0; };
 
   function place() {
     const stage = window.__coplayFindStage ? window.__coplayFindStage() : null;
@@ -180,9 +184,11 @@ export function plantStrip() {
       if (standby) tag.style.fontSize = `${Math.round(14 * shrunk)}px`;
       return;
     }
+    const hidden = bar.style.display !== 'flex';
     tag.style.display = 'none';
     bar.style.display = 'flex';
     bar.style.fontSize = `${Math.round(16 * shrunk)}px`;
+    if (hidden) settle();
     bar.style.left = `${stage.x}px`;
     bar.style.width = `${stage.width}px`;
     const height = bar.offsetHeight;
@@ -211,9 +217,8 @@ export function plantStrip() {
       }
       while (lines.children.length > 3) lines.firstElementChild.remove();
       [...lines.children].forEach((line, index, all) => line.classList.toggle('old', index < all.length - 1));
-      // 最新一句从头露出来。它没占满四行的话，浏览器自己会停在最底下，上一句的尾巴跟着露。
-      lines.scrollTop = lines.lastElementChild?.offsetTop ?? 0;
       place();
+      settle();
     },
     // 两种标记：小跟班正在认这一屏（浅的）；他被叫来了、正在想（深一点的）。她看见它变深，就知道这一幕他有话说，等一下。
     status({ reading, thinking }) {

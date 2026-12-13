@@ -205,6 +205,26 @@ async function theStrip() {
     assert.ok(scrolled.head < 2 && scrolled.more > 20, `太长的一句从头露出来，剩下的在话区里往下滚着看（头离话区顶 ${scrolled.head}，还能滚 ${scrolled.more}）`);
     await unmoved('话长到四行放不下');
 
+    // 那一条还没露面的时候来了话（页面刚载入、游戏还没开始），等它露面，最新一句得是完整的，不能被切在底下。
+    await page.evaluate(() => { window.__keepStage = window.__coplayFindStage; window.__coplayFindStage = () => null; });
+    await sleep(800); // 等它自己每隔一会儿摆一回的那一下，把那一条收起来
+    assert.equal(await page.evaluate(() => window.__coplayStrip.rect()), null, '游戏没了，那一条收起来');
+    await page.evaluate(() => window.__coplayStrip.show([
+      { who: 'her', text: '在吗' },
+      { who: 'him', text: '在。' },
+      { who: 'him', text: '这是最新的一句，' + '说得不短，'.repeat(12) + '到这儿才完。' },
+    ]));
+    await page.evaluate(() => { window.__coplayFindStage = window.__keepStage; });
+    await sleep(800);
+    assert.ok(await page.evaluate(() => Boolean(window.__coplayStrip.rect())), '游戏回来，那一条再露面');
+    const latest = await page.evaluate(() => {
+      const area = document.getElementById('coplay-strip').shadowRoot.querySelector('.lines');
+      const box = area.getBoundingClientRect();
+      const last = area.lastElementChild.getBoundingClientRect();
+      return { above: Math.round(box.top - last.top), below: Math.round(last.bottom - box.bottom), tall: Math.round(last.height), room: Math.round(box.height), count: area.children.length, text: area.lastElementChild.textContent.slice(0, 8) };
+    });
+    assert.ok(latest.tall > latest.room / 3 && latest.above < 2 && latest.below < 2, `没露面时来的话，露面以后最新一句整句都在话区里（这一句高 ${latest.tall}，话区高 ${latest.room}，上头出去 ${latest.above}，底下出去 ${latest.below}，共 ${latest.count} 句，开头“${latest.text}”）`);
+
     // 换边：只有真放不下了才换，换过去就待住，原来那边又宽敞了也不蹦回来。
     const tall = Math.round(empty.strip.height);
     assert.equal(empty.side, 'below');
