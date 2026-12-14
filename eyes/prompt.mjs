@@ -103,7 +103,7 @@ export function parseSort(raw, links = []) {
 }
 
 // 名牌是一串问号时，模型偶尔会夹进一个怪字符，统一收成 ？？？。
-function fixName(line) {
+export function fixName(line) {
   const match = line.match(/^([^：:]{1,12})[：:](.*)$/);
   if (!match) return line;
   const marks = (match[1].match(/[?？]/g) || []).length;

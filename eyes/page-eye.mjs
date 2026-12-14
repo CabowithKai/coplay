@@ -16,6 +16,8 @@ export function pageEye(config) {
   const key = String(config.key || '');
   const patience = Number(config.patience) || 40000; // 取话的那一趟最多等多久（验收时会调短）
   const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // 她自己当小门的玩法（solo.mjs）：没有小门，要递的东西交给同住在这一页里的那一位，由他去认字、记账。
+  const solo = config.solo ? window.__coplaySolo : null;
   // 易次元的网页版（电脑站）见到触摸屏就不给开，只写一行“请前往APP阅读”。它是问浏览器“指针粗不粗、能不能悬停”来认的
   // （matchMedia 的 pointer: coarse / hover: none），所以抢在它前头替浏览器答一句“不是”。别的问法照实答。
   // 手机站（/m/ 开头的那些页）不动：那边本来就是给手指用的。
@@ -99,7 +101,9 @@ export function pageEye(config) {
       clearTimeout(timer);
     }
   }
-  const post = (where, body, type) => send(`${door}${where}`, { method: 'POST', headers: { 'x-door-key': key, 'content-type': type }, body });
+  const post = solo
+    ? (where, body, type) => Promise.resolve(solo.post(where, body, type))
+    : (where, body, type) => send(`${door}${where}`, { method: 'POST', headers: { 'x-door-key': key, 'content-type': type }, body });
 
   // 一、赶在游戏之前：以后凡是要 WebGL 画布的，都叫它画完别擦。经了我们手的画布记在 kept 里。
   const kept = new WeakSet();
@@ -216,7 +220,7 @@ export function pageEye(config) {
 
   // 哪儿取出来都是白纸：这块画布要是没经过我们的手（进门晚了），就把退路打开；经过手的，是游戏自己还没画，等着就行。
   function gaveBlank(canvas) {
-    if (!kept.has(canvas)) record(canvas);
+    if (!kept.has(canvas) && !canvas.hasAttribute('data-coplay-kept')) record(canvas); // 后一个记号是 solo.mjs 在页面那一层留的
     return null;
   }
 
@@ -654,6 +658,7 @@ export function pageEye(config) {
     }
     if (on && Date.now() < revealUntil) reveal();
   }, 1000);
+  if (solo) return; // 没有小门，也就没有他的话要取
   (async () => {
     let after = 0;
     let state = -1;
