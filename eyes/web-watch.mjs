@@ -166,9 +166,11 @@ export function plantStrip() {
 
   let side = null; // 现在待在哪儿：below 游戏框下方，above 上方，edge 压着窗口底边
   // 最新一句从头露出来。它没占满四行的话，浏览器自己会停在最底下，上一句的尾巴跟着露。
-  // 那一条还没露面的时候（页面刚载入、游戏还没开始）量不出位置：等它露面的那一下要再对一回，
+  // 这个位置是照着眼下的折行量出来的。那一条还没露面的时候（页面刚载入、游戏还没开始）量不出来；
+  // 字号或者宽窄一变，话重新折行，量好的也就不作数了。所以露面的那一下、字号宽窄变了的那一下，都要等宽窄定下来以后再对一回，
   // 不然露出来的是最旧的那几行，最新一句被切在底下。
   const settle = () => { lines.scrollTop = lines.lastElementChild?.offsetTop ?? 0; };
+  let shaped = ''; // 上一回对的时候，字号和宽窄是多少
 
   function place() {
     const stage = window.__coplayFindStage ? window.__coplayFindStage() : null;
@@ -188,9 +190,10 @@ export function plantStrip() {
     tag.style.display = 'none';
     bar.style.display = 'flex';
     bar.style.fontSize = `${Math.round(16 * shrunk)}px`;
-    if (hidden) settle();
     bar.style.left = `${stage.x}px`;
     bar.style.width = `${stage.width}px`;
+    const shape = `${bar.style.fontSize} ${Math.round(stage.width)}`;
+    if (hidden || shape !== shaped) { shaped = shape; settle(); }
     const height = bar.offsetHeight;
     // 每一边把它摆下去以后还剩多少地方。
     const room = { below: stage.viewHeight - (stage.y + stage.height) - height, above: stage.y - height };
