@@ -15,8 +15,10 @@ import { EXTRACT_PROMPT, fixName, matchChoice, parseOutput, tidy, whichPrompt } 
 
 // 这一份脚本自己的版本号。脚本扩展靠它认新旧：改了这个文件、或者改了眼睛，都要往上加，装着旧版的人才收得到新的。
 export const SOLO_VERSION = '0.1.0';
-// 发出去的那一份放在哪儿。写进脚本头里，脚本扩展以后就从这儿取新版。
+// 发出去的那一份放在哪儿。写进脚本头里，脚本扩展以后就从这儿取新版：
+// 它先看那份只有头的小文件（.meta.js）里的版本号，比装着的新，再去取整份脚本。
 export const SOLO_HOME = 'https://raw.githubusercontent.com/CabowithKai/coplay/main/solo/coplay-solo.user.js';
+export const SOLO_META = SOLO_HOME.replace(/\.user\.js$/, '.meta.js');
 
 // 要在“页面自己那一层”里做的两件事（这份脚本住在脚本扩展的那一层，改不到页面自己用的东西）：
 // 叫显卡画的画布画完别擦，不然过后只抠得到白纸；替易次元的电脑站答一句“不是触摸屏”。
@@ -58,7 +60,7 @@ export function soloCore(kit) {
     get: G.getValue ? name => G.getValue(name, null) : typeof GM_getValue === 'function' ? async name => GM_getValue(name, null) : null,
     set: G.setValue ? (name, value) => G.setValue(name, value) : typeof GM_setValue === 'function' ? async (name, value) => GM_setValue(name, value) : null,
     knock: G.xmlHttpRequest ? details => G.xmlHttpRequest(details) : typeof GM_xmlhttpRequest === 'function' ? details => GM_xmlhttpRequest(details) : null,
-    copy: G.setClipboard ? text => G.setClipboard(text, 'text') : typeof GM_setClipboard === 'function' ? async text => GM_setClipboard(text, 'text') : null,
+    copy: G.setClipboard ? text => G.setClipboard(text) : typeof GM_setClipboard === 'function' ? async text => GM_setClipboard(text) : null,
   };
 
   // 存东西的格子：脚本扩展的（各个网站共用一份，网站自己读不到）。
@@ -418,7 +420,8 @@ export function soloCore(kit) {
     const now = sight();
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, right: now.left + now.width - box.right, top: box.top - now.top, moved: false };
   });
-  window.addEventListener('pointermove', event => { // listened on the whole window: the finger leaves the button as soon as it drags
+  // 手一拖就离开按钮了，所以“挪”和“松手”是在整个窗口上听的。
+  window.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
@@ -532,8 +535,8 @@ export function soloScript(extra = {}) {
 
 // 包成一份能装进脚本扩展的脚本。里面没有任何人的地址和钥匙，谁装都是同一份。
 // home：以后去哪儿取新版；试验用的那一份传空的，不让它自己去换。
-export function buildSoloUserscript({ matches = DEFAULT_MATCHES, name = '一起玩·抄给他', preset, home = SOLO_HOME } = {}) {
-  const head = [
+export function soloHead({ matches = DEFAULT_MATCHES, name = '一起玩·抄给他', home = SOLO_HOME } = {}) {
+  return [
     '// ==UserScript==',
     `// @name        ${name}`,
     '// @namespace   https://github.com/CabowithKai/coplay',
@@ -542,19 +545,24 @@ export function buildSoloUserscript({ matches = DEFAULT_MATCHES, name = '一起�
     ...matches.map(match => `// @match       ${match}`),
     '// @run-at      document-start',
     '// @inject-into content',
-    // 同一样本事各家脚本扩展叫法不一样，两种叫法都要来
-    ...['GM.getValue', 'GM.setValue', 'GM.xmlHttpRequest', 'GM.setClipboard', 'GM_getValue', 'GM_setValue', 'GM_xmlhttpRequest', 'GM_setClipboard'].map(grant => `// @grant       ${grant}`),
+    // 要的本事：只写各家脚本扩展都认的那种叫法
+    ...['GM.getValue', 'GM.setValue', 'GM.xmlHttpRequest', 'GM.setClipboard'].map(grant => `// @grant       ${grant}`),
     '// @connect     *',
-    ...(home ? [`// @downloadURL ${home}`, `// @updateURL   ${home}`] : []),
+    ...(home ? [`// @downloadURL ${home}`, `// @updateURL   ${home.replace(/\.user\.js$/, '.meta.js')}`] : []),
     '// ==/UserScript==',
-  ];
-  return `${head.join('\n')}\n\n${soloScript(preset ? { preset } : {})}\n`;
+  ].join('\n');
+}
+export function buildSoloUserscript({ preset, ...head } = {}) {
+  return `${soloHead(head)}\n\n${soloScript(preset ? { preset } : {})}\n`;
 }
 
 export const SOLO_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'solo', 'coplay-solo.user.js');
 
+export const SOLO_META_FILE = SOLO_FILE.replace(/\.user\.js$/, '.meta.js');
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   await mkdir(path.dirname(SOLO_FILE), { recursive: true });
   await writeFile(SOLO_FILE, buildSoloUserscript());
-  console.log(`写好了：${path.relative(process.cwd(), SOLO_FILE)}`);
+  await writeFile(SOLO_META_FILE, `${soloHead()}\n`);
+  console.log(`写好了：${path.relative(process.cwd(), SOLO_FILE)} 和只有头的 ${path.basename(SOLO_META_FILE)}`);
 }

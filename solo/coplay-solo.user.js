@@ -14,13 +14,9 @@
 // @grant       GM.setValue
 // @grant       GM.xmlHttpRequest
 // @grant       GM.setClipboard
-// @grant       GM_getValue
-// @grant       GM_setValue
-// @grant       GM_xmlhttpRequest
-// @grant       GM_setClipboard
 // @connect     *
 // @downloadURL https://raw.githubusercontent.com/CabowithKai/coplay/main/solo/coplay-solo.user.js
-// @updateURL   https://raw.githubusercontent.com/CabowithKai/coplay/main/solo/coplay-solo.user.js
+// @updateURL   https://raw.githubusercontent.com/CabowithKai/coplay/main/solo/coplay-solo.meta.js
 // ==/UserScript==
 
 (() => {
@@ -159,7 +155,7 @@
     get: G.getValue ? name => G.getValue(name, null) : typeof GM_getValue === 'function' ? async name => GM_getValue(name, null) : null,
     set: G.setValue ? (name, value) => G.setValue(name, value) : typeof GM_setValue === 'function' ? async (name, value) => GM_setValue(name, value) : null,
     knock: G.xmlHttpRequest ? details => G.xmlHttpRequest(details) : typeof GM_xmlhttpRequest === 'function' ? details => GM_xmlhttpRequest(details) : null,
-    copy: G.setClipboard ? text => G.setClipboard(text, 'text') : typeof GM_setClipboard === 'function' ? async text => GM_setClipboard(text, 'text') : null,
+    copy: G.setClipboard ? text => G.setClipboard(text) : typeof GM_setClipboard === 'function' ? async text => GM_setClipboard(text) : null,
   };
 
   // 存东西的格子：脚本扩展的（各个网站共用一份，网站自己读不到）。
@@ -519,7 +515,8 @@
     const now = sight();
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY, right: now.left + now.width - box.right, top: box.top - now.top, moved: false };
   });
-  window.addEventListener('pointermove', event => { // listened on the whole window: the finger leaves the button as soon as it drags
+  // 手一拖就离开按钮了，所以“挪”和“松手”是在整个窗口上听的。
+  window.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.id) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;

@@ -12,7 +12,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { SOLO_FILE, SOLO_VERSION, buildSoloUserscript, soloScript } from './solo.mjs';
+import { SOLO_FILE, SOLO_META_FILE, SOLO_VERSION, buildSoloUserscript, soloHead, soloScript } from './solo.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const fixture = name => pathToFileURL(path.join(HERE, '..', 'lab', 'fixtures', name)).href;
@@ -263,10 +263,12 @@ async function builtFile() {
   const made = buildSoloUserscript();
   const kept = await readFile(SOLO_FILE, 'utf8').catch(() => '');
   assert.equal(kept, made, '仓库里的 solo/coplay-solo.user.js 不是最新的：跑一遍 node eyes/solo.mjs 再提交');
-  for (const need of ['// @inject-into content', '// @grant       GM.getValue', '// @grant       GM.setValue', '// @grant       GM.xmlHttpRequest', '// @grant       GM_xmlhttpRequest', '// @run-at      document-start', `// @version     ${SOLO_VERSION}`, '// @updateURL   https://raw.githubusercontent.com/']) {
+  for (const need of ['// @inject-into content', '// @grant       GM.getValue', '// @grant       GM.setValue', '// @grant       GM.xmlHttpRequest', '// @grant       GM.setClipboard', '// @run-at      document-start', `// @version     ${SOLO_VERSION}`]) {
     assert.ok(made.includes(need), `脚本头里要有 ${need}`);
   }
   assert.ok(!/sk-[A-Za-z0-9]{8,}/.test(made) && !/"preset"/.test(made), '脚本里没有钥匙，也没有预先填好的接口');
+  assert.ok(/\/\/ @downloadURL https:\/\/\S+\.user\.js\n/.test(made) && /\/\/ @updateURL   https:\/\/\S+\.meta\.js\n/.test(made), '取新版：整份脚本一个地址，只有头的小文件一个地址');
+  assert.equal(await readFile(SOLO_META_FILE, 'utf8').catch(() => ''), `${soloHead()}\n`, '仓库里那份只有头的小文件也得是最新的');
 }
 
 await builtFile();
