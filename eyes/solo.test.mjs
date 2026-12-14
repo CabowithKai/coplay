@@ -243,6 +243,20 @@ async function oddsAndEnds() {
   } finally {
     await quiet.close();
   }
+  // 换场先黑一下、过一会儿才出字的游戏：她只点了一下，停下来的那一屏不用等她再点，也会补认上。
+  const slow = await stage(count => (count === 1 ? ['旁白：开头。'] : count === 2 ? ['无'] : ['旁白：敲门声。']));
+  try {
+    slow.vault.set(CONFIG, JSON.stringify({ base: slow.base, key: 'sk-test-123', model: 'eyes-model' }));
+    const page = await slow.open(`${fixture('vn.html')}?fade=1`);
+    await until(async () => (await label(page)).includes('1 行'), '进门那一眼认上了');
+    const game = await page.locator('#stage').boundingBox();
+    await page.touchscreen.tap(game.x + 320, game.y + 120);
+    await until(async () => (await label(page)).includes('2 行'), '只点了一下：黑着的那一张不算数，停下来的那一屏补认上了');
+    await sleep(2500);
+    assert.equal(slow.asked.filter(one => one.kind === 'see').length, 3, '补递只补到停下来的那一屏为止，不会递个没完');
+  } finally {
+    await slow.close();
+  }
   // 有的模型不认 max_tokens：头一回被退回来，换个名字再敲，之后一直用新名字。
   const picky = await stage(count => [`旁白：第 ${count} 屏。`], { picky: true });
   try {
@@ -280,4 +294,4 @@ console.log('第二场：过（字写在网页里的游戏：不填接口也能�
 await inAFrame();
 console.log('第三场：过（游戏在内嵌框里：里面那层认字，外面那层记账、管按钮）');
 await oddsAndEnds();
-console.log('第四场：过（没有游戏的页面上按钮不出来；接口不认 max_tokens 时换个名字再敲）');
+console.log('第四场：过（没有游戏的页面上按钮不出来；换场先黑一下的游戏，停下来的那一屏会补认；接口不认 max_tokens 时换个名字再敲）');

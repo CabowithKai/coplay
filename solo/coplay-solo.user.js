@@ -563,7 +563,7 @@
     if (!text) { say('还没有新的剧情，玩几屏再来。', 3000); return; }
     toClipboard(text).then(() => {
       if (lines.length) { last = text; book.markTold(upto); save(); }
-      flash = lines.length ? '抄好了，去贴给他' : '上一段又抄了一遍';
+      flash = !lines.length ? '上一段又抄了一遍' : busy ? '抄好了，还有一屏在认' : '抄好了，去贴给他';
       paint();
       setTimeout(() => { flash = ''; paint(); }, 2500);
     }, () => say('没复制成，再点一次试试。', 4000));
@@ -932,14 +932,23 @@
   let changedAt = 0;
   let glanceUntil = 0;
   let glancing = null;
+  // 她自己当小门的玩法里，她随时会停下来把字抄走，眼前这一屏得在账上。可有的游戏换场是先黑一下、再慢慢亮出来，
+  // 连看几眼的时候抓到的是半路上的那一张，真正停下来的那一屏要等她再点一下才递。所以那种玩法里多做一步：
+  // 她动过以后，画面停稳了一秒多、却跟递过的不一样，就补递。她每动一回最多补两回，画面自己一直在变的游戏不会递个没完。
+  let lateLeft = 0;
   function keepGlancing() {
     glanceUntil = Date.now() + 60000;
+    lateLeft = 2;
     if (glancing) return;
     glancing = setInterval(() => {
       if (Date.now() > glanceUntil) { clearInterval(glancing); glancing = null; return; }
       if (document.hidden) return;
       const cells = peek();
       if (cells && (!seenCells || changed(cells, seenCells) > STILL)) { seenCells = cells; changedAt = Date.now(); }
+      if (solo && lateLeft > 0 && !looking && sent && seenCells && Date.now() - changedAt >= 1200 && changed(seenCells, sent) >= CHANGED) {
+        const shot = shoot();
+        if (shot && changed(shot.cells, seenCells) <= STILL && offer(shot)) lateLeft -= 1;
+      }
     }, 300);
   }
 

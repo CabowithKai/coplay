@@ -29,11 +29,21 @@
     pen.font = '24px sans-serif';
     pen.fillText(text, 40, 300);
   }
+  // 带 ?fade=1：点一下先黑一会儿，过一秒半整句一下子出来（有的游戏换场就是这样），用来验停下来的那一屏会不会补递
+  const fade = new URLSearchParams(location.search).has('fade');
   function next() {
     index = (index + 1) % lines.length;
     const full = lines[index];
     let shown = 0;
     clearInterval(timer);
+    clearTimeout(timer);
+    if (fade) {
+      pen.fillStyle = '#000';
+      pen.fillRect(0, 0, 640, 360);
+      timer = setTimeout(() => draw(full), 1600);
+      document.title = `第 ${index + 1} 句`;
+      return;
+    }
     timer = setInterval(() => {
       shown += 1;
       draw(full.slice(0, shown));

@@ -468,7 +468,7 @@ export function soloCore(kit) {
     if (!text) { say('还没有新的剧情，玩几屏再来。', 3000); return; }
     toClipboard(text).then(() => {
       if (lines.length) { last = text; book.markTold(upto); save(); }
-      flash = lines.length ? '抄好了，去贴给他' : '上一段又抄了一遍';
+      flash = !lines.length ? '上一段又抄了一遍' : busy ? '抄好了，还有一屏在认' : '抄好了，去贴给他';
       paint();
       setTimeout(() => { flash = ''; paint(); }, 2500);
     }, () => say('没复制成，再点一次试试。', 4000));
