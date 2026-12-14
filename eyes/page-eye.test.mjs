@@ -173,7 +173,7 @@ async function onThePage() {
     assert.equal(shots.length, 3, '在那一条上点、打字不算玩游戏，不多递图');
     assert.equal(door.ledger.all().length, 3);
 
-    // 手机上用手指点那一栏（屏幕键盘会弹出来的那种点法）。苹果手机一对焦就滚页面，要把输入框挪到键盘上方那块空地的正中，游戏框常被滚出窗口。
+    // 手机上用手指点那一栏（屏幕键盘会弹出来的那种点法）。苹果手机上浏览器自己对焦会把页面放大、滚走，游戏框常被滚出窗口。
     // 所以：那一条得赶在对焦之前先钉到窗口上半截；打字的时候不跟着游戏框走，游戏框出了窗口也不收；刚对焦时页面被滚走了，要滚回来。
     const field = () => page.evaluate(() => {
       const root = document.getElementById('coplay-strip').shadowRoot;
@@ -181,8 +181,32 @@ async function onThePage() {
       const box = input.getBoundingClientRect();
       return { focused: root.activeElement === input, strip: window.__coplayStrip.rect(), x: box.left + box.width / 2, middle: box.top + box.height / 2, tall: window.visualViewport.height, scrolled: Math.round(window.scrollY), stage: window.__coplayFindStage() };
     });
+    // 先是安卓那样的浏览器（没有苹果那种两指手势事件）：手指点那一栏还是交给浏览器，那一条不挪地方；
+    // 只是打字的时候游戏框出了窗口，它也不收。
     await page.evaluate(() => {
       document.body.style.minHeight = '3000px';
+      document.getElementById('coplay-strip').shadowRoot.querySelector('input').blur();
+    });
+    await sleep(500);
+    const plain = await field();
+    await page.touchscreen.tap(plain.x, plain.middle);
+    await sleep(300);
+    const own = await field();
+    assert.ok(own.focused, '安卓：手指点那一栏，焦点落进去');
+    assert.ok(Math.abs(own.strip.y - plain.strip.y) < 1, '安卓：那一条不挪地方，还在游戏框正下方');
+    await page.evaluate(() => window.scrollTo(0, 700));
+    await sleep(500);
+    const kept = await field();
+    assert.ok(kept.stage === null && kept.focused && kept.strip, '安卓：打着字的时候游戏框出了窗口，那一条也不收');
+    await page.evaluate(() => {
+      document.getElementById('coplay-strip').shadowRoot.querySelector('input').blur();
+      window.scrollTo(0, 0);
+    });
+    await sleep(600);
+
+    // 再是苹果手机那样的浏览器。
+    await page.evaluate(() => {
+      window.ongesturestart = null; // 苹果的浏览器才有这个
       const input = document.getElementById('coplay-strip').shadowRoot.querySelector('input');
       input.blur();
       input.addEventListener('focus', () => { window.__atFocus = window.__coplayStrip.rect().y; }, { once: true });

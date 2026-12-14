@@ -724,7 +724,7 @@ parent.postMessage({ coplayRelay: 0 }, '*');
 export const DEFAULT_MATCHES = ['*://*.itch.io/*', '*://*.itch.zone/*', '*://avg.163.com/*', '*://*.3000.com/*', '*://*.66rpg.com/*'];
 
 // 脚本的版本号。脚本扩展靠它认新旧；安装页也拿它跟装着的那一份比。
-export const SCRIPT_VERSION = '0.3.4';
+export const SCRIPT_VERSION = '0.3.5';
 
 // 包成一份能装进脚本扩展的脚本。
 export function buildUserscript({ door, key, matches = DEFAULT_MATCHES, name = '一起玩' }) {

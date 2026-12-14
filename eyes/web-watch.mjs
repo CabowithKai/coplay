@@ -121,7 +121,7 @@ function plantEars() {
 // 位置认准了就不挪：游戏框正下方放得下就待下方，放不下待正上方，都放不下才压在窗口底边上（那时眼睛会把它那一块涂黑，不当游戏的字）。
 // 待定了一边，只要那一边还放得下就一直待着；真放不下了才换，要去的那一边还得宽裕出一截，免得卡在门槛上来回蹦。
 // 游戏全屏的时候它不出来。
-// 她用手指点了小框、正在打字的时候（手机上屏幕键盘弹着），它换一种摆法：钉在窗口上半截，不跟着游戏框走，游戏框滚出了窗口也不收；打完了再回去。
+// 她在小框里打字的时候，游戏框滚出了窗口它也不收。苹果手机上还多一样：手指点小框，它先钉到窗口上半截再对焦，不跟着游戏框走，打完了再回去。
 export function plantStrip() {
   if (window.top !== window || window.__coplayStrip) return;
   const GAP = 6; // 跟游戏框隔开多少
@@ -270,7 +270,7 @@ export function plantStrip() {
     try { window.coplaySay(text); } catch { /* 够不着就算了 */ }
   });
 
-  // 手指点小框：这一下不交给浏览器，我们自己来。先把那一条钉到窗口上半截（键盘加上它头上那一排大约占掉窗口下面一半，
+  // 苹果手机上手指点小框：这一下不交给浏览器，我们自己来。先把那一条钉到窗口上半截（键盘加上它头上那一排大约占掉窗口下面一半，
   // 小框的正中摆在离窗口顶四分之一多一点的地方，正好在剩下那块空地的中间），再让小框拿焦点。
   // 在苹果手机上试过：浏览器自己对焦的话，页面会被放大、滚走；我们在手指抬起的这一下里替它对焦，页面就原地不动，键盘照样出来。
   let down = null;
@@ -280,6 +280,10 @@ export function plantStrip() {
     const tapped = down && touch && Math.hypot(touch.clientX - down.x, touch.clientY - down.y) < 12 * shrink(); // 按着划走的是在滚页面，不算点
     down = null;
     if (!tapped || !event.cancelable || root.activeElement === input) return; // 已经在打字了：这一下是挪光标，照常
+    // 只有苹果的手机和平板要这么来。安卓上浏览器自己对焦一直好好的，还交给它，那一条也不挪地方。
+    // 认法：苹果的浏览器才有“两指手势”这种事件（开着桌面版、自称电脑的时候也有），再加上是触摸屏。
+    const apple = 'ongesturestart' in window && navigator.maxTouchPoints > 0;
+    if (!apple) return;
     event.preventDefault(); // 先不让浏览器自己去对焦，等挪好了我们来
     const view = sight();
     const box = bar.getBoundingClientRect();
