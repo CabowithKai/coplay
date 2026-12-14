@@ -1,8 +1,10 @@
 // “她自己当小门”那份脚本的验收：不带窗口的浏览器开本地的假游戏，脚本照“装在脚本扩展里”的样子塞进页面，
 // 脚本扩展给的那几样本事（存东西的格子、去敲接口的通道）和认字的接口都是这里装的假。
-// 第一场：画在画布上的游戏——没填接口先提醒；填了以后一屏一屏认、筛重复、认她选了哪条；点按钮复制一整段；账记得住。
+// 第一场：画在画布上的游戏——没填接口先提醒；填好当场试通，开头那一屏补认；一屏一屏认、筛重复、认她选了哪条；
+//         点按钮复制一整段；钥匙填过不再摆出来；按钮拖得走、记得住；账记得住。
 // 第二场：字写在网页里的游戏——不填接口也能用，一次接口都不敲。
 // 第三场：游戏装在内嵌框里——里面那层认字，外面那层记账、管按钮。
+// 第四场：零碎——没有游戏的页面上按钮不出来；接口不认 max_tokens 的时候换个名字再敲。
 // 用法：node eyes/solo.test.mjs   （要有 playwright，可用 COPLAY_PLAYWRIGHT 借）
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -10,7 +12,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { SOLO_FILE, buildSoloUserscript, soloScript } from './solo.mjs';
+import { SOLO_FILE, SOLO_VERSION, buildSoloUserscript, soloScript } from './solo.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const fixture = name => pathToFileURL(path.join(HERE, '..', 'lab', 'fixtures', name)).href;
@@ -28,11 +30,12 @@ async function until(check, what, ms = 12000) {
 const borrowed = process.env.COPLAY_PLAYWRIGHT;
 const { chromium } = await import(borrowed ? pathToFileURL(borrowed).href : 'playwright');
 
-const HEAD = '【游戏字幕】（我在玩文字游戏，这是接着上回发你的那一段，屏幕上新出现的字）';
+const HEAD = '【游戏字幕】（我在玩文字游戏，下面是屏幕上新出现的字）';
 const CONFIG = 'coplay-solo-config';
 
-// 一个假的认字接口，加一个浏览器。script(第几回认字) 回这一屏该认出来的几行；问“她点的是哪条”一律答“往右”。
-async function stage(script) {
+// 一个假的认字接口，加一个浏览器。script(第几回认字) 回这一屏该认出来的几行；问“她点的是哪条”一律答“往右”；不带图的是试接口，答“好”。
+// picky：装成不认 max_tokens 的那种模型，见了就退回去。
+async function stage(script, { picky = false } = {}) {
   const scratch = await mkdtemp(path.join(tmpdir(), 'coplay-solo-'));
   const asked = []; // 每敲一回接口记一笔
   const state = { count: 0 };
@@ -40,21 +43,25 @@ async function stage(script) {
     const chunks = [];
     request.on('data', chunk => chunks.push(chunk));
     request.on('end', () => {
-      let answer = '无';
+      const reply = (status, value) => { response.writeHead(status, { 'content-type': 'application/json' }); response.end(JSON.stringify(value)); };
       try {
         const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        const parts = data.messages[0].content;
+        const parts = [].concat(data.messages[0].content);
         const text = parts.find(part => part.type === 'text').text;
         const image = parts.some(part => part.type === 'image_url' && /^data:image\/jpeg;base64,/.test(part.image_url.url));
-        const which = /洋红色的圆圈/.test(text);
-        if (!which) state.count += 1;
-        asked.push({ which, image, model: data.model, key: request.headers.authorization, path: request.url });
-        answer = which ? '往右' : script(state.count).join('\n');
+        const limit = 'max_tokens' in data ? 'max_tokens' : 'max_completion_tokens' in data ? 'max_completion_tokens' : '';
+        if (picky && limit === 'max_tokens') {
+          asked.push({ kind: 'refused', limit });
+          return reply(400, { error: { message: "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead." } });
+        }
+        const kind = /洋红色的圆圈/.test(text) ? 'which' : image ? 'see' : 'ping';
+        if (kind === 'see') state.count += 1;
+        asked.push({ kind, model: data.model, key: request.headers.authorization, path: request.url, limit });
+        const answer = kind === 'which' ? '往右' : kind === 'ping' ? '好' : script(state.count).join('\n');
+        return reply(200, { choices: [{ message: { content: answer } }] });
       } catch (error) {
-        answer = `坏了：${error.message}`;
+        return reply(500, { error: { message: `假接口坏了：${error.message}` } });
       }
-      response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ choices: [{ message: { content: answer } }] }));
     });
   });
   await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
@@ -97,8 +104,12 @@ async function stage(script) {
 
 const inDock = (page, pick) => page.evaluate(what => {
   const root = document.getElementById('coplay-strip')?.shadowRoot;
-  if (!root) return '';
+  if (!root) return what === 'box' ? null : '';
   if (what === 'note') { const note = root.querySelector('.note'); return note.classList.contains('on') ? note.textContent : ''; }
+  if (what === 'shown') return getComputedStyle(root.querySelector('.dock')).display;
+  if (what === 'box') { const box = root.querySelector('.grip').getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; }
+  if (what === 'key') { const key = root.querySelector('input.key'); return `${key.value}|${key.placeholder}`; }
+  if (what === 'base') return root.querySelector('input.base').value;
   return root.querySelector('.copy').textContent;
 }, pick);
 const label = page => inDock(page, 'copy');
@@ -120,22 +131,32 @@ async function onCanvas() {
     await page.locator('#coplay-strip input.key').fill('sk-test-123');
     await page.locator('#coplay-strip input.model').fill('eyes-model');
     await page.locator('#coplay-strip .save').tap();
-    await until(() => vault.has(CONFIG), '三样存进了脚本扩展的格子');
+    await until(async () => (await note(page)).includes('接口通了'), '存好以后当场试一下接口，通了就说通了');
+    assert.ok(vault.has(CONFIG), '三样存进了脚本扩展的格子');
     assert.equal(await page.evaluate(name => window.localStorage.getItem(name), CONFIG), null, '钥匙没有落在网站自己读得到的地方');
-    assert.equal(asked.length, 0, '在按钮和设置上点来点去，不算玩游戏');
+    assert.deepEqual(asked.filter(one => one.kind !== 'see').map(one => one.kind), ['ping'], '在按钮和设置上点来点去不算玩游戏，敲的只有试接口的那一下');
+    await until(async () => (await label(page)).includes('1 行'), '没填接口时看到的开头那一屏，填好以后补认上了');
+
+    // 钥匙填过就不再摆出来；格子空着再存一回，用的还是原来那把。
+    await page.locator('#coplay-strip .gear').tap();
+    await until(async () => (await inDock(page, 'base')) === base, '再点开设置：地址还在');
+    const shownKey = await inDock(page, 'key');
+    assert.ok(shownKey.startsWith('|') && shownKey.includes('已经填过'), `钥匙那一格是空的，只说填过了：${shownKey}`);
+    await page.locator('#coplay-strip .save').tap();
+    await until(() => asked.filter(one => one.kind === 'ping').length === 2, '空着钥匙再存一回，又试了一下接口');
+    assert.equal(JSON.parse(vault.get(CONFIG)).key, 'sk-test-123', '原来那把钥匙还在');
+    assert.ok(asked.filter(one => one.kind === 'ping').every(one => one.key === 'Bearer sk-test-123'), '试接口用的是存着的那把钥匙');
 
     const game = await page.locator('#stage').boundingBox();
     const tap = () => page.touchscreen.tap(game.x + 320, game.y + 120);
-    await tap();
-    await until(async () => (await label(page)).includes('1 行'), '认出头一屏，按钮上写着一行');
     await tap();
     await until(async () => (await label(page)).includes('4 行'), '第二屏的对白和两条选项也记上了');
     await tap(); // 屏幕上有选项在等的时候她点了一下
     await until(async () => (await label(page)).includes('6 行'), '她选了哪条、接下来的一屏，都记上了');
 
-    const sees = asked.filter(one => !one.which);
-    assert.ok(sees.length === 3 && sees.every(one => one.image && one.model === 'eyes-model' && one.key === 'Bearer sk-test-123' && one.path === '/v1/chat/completions'), '认字是带着图、模型名和钥匙去敲的');
-    assert.equal(asked.filter(one => one.which).length, 1, '只在有选项等着的时候，才去问她点的是哪条');
+    const sees = asked.filter(one => one.kind === 'see');
+    assert.ok(sees.length === 3 && sees.every(one => one.model === 'eyes-model' && one.key === 'Bearer sk-test-123' && one.path === '/v1/chat/completions'), '认字是带着图、模型名和钥匙去敲的');
+    assert.equal(asked.filter(one => one.kind === 'which').length, 1, '只在有选项等着的时候，才去问她点的是哪条');
 
     await page.locator('#coplay-strip .copy').tap();
     await until(async () => (await label(page)).includes('抄好了'), '点按钮，复制走');
@@ -147,15 +168,32 @@ async function onCanvas() {
     await page.locator('#coplay-strip .copy').tap();
     await until(async () => (await label(page)).includes('又抄了一遍'), '没有新的时候再点：把上一段再抄一遍');
     assert.equal(await clipboard(page), whole);
+    await until(async () => (await label(page)) === '没有新的', '按钮上的字又回去了', 5000);
 
-    // 账是记得住的：重新打开这一页，认出来的还是那句“门开了”，不再算新的。
+    // 按钮挡着东西的时候拖得走：按住拖到别处，松手的那一下不算点；放在哪儿记得住。
+    const before = await inDock(page, 'box');
+    const grab = { x: before.x + 30, y: before.y + before.height / 2 };
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x - 100, grab.y + 150, { steps: 4 });
+    await page.mouse.move(grab.x - 200, grab.y + 300, { steps: 4 });
+    await page.mouse.up();
+    const after = await inDock(page, 'box');
+    assert.ok(Math.abs(after.x - (before.x - 200)) < 3 && Math.abs(after.y - (before.y + 300)) < 3, `按钮跟着手走了：${JSON.stringify(before)} → ${JSON.stringify(after)}`);
+    await sleep(300);
+    assert.equal(await label(page), '没有新的', '拖完松手的那一下，没有被当成点了一次');
+    assert.ok([...vault.keys()].some(name => name.startsWith('coplay-solo-spot:')), '放在哪儿，存进了脚本扩展的格子');
+
+    // 账是记得住的：重新打开这一页，认出来的还是那句“门开了”，不再算新的；按钮也还在她放的地方。
     await sleep(600);
     assert.ok([...vault.keys()].some(name => name.startsWith('coplay-solo-book:')), '账存进了脚本扩展的格子');
-    const before = state.count;
+    const seen = state.count;
     await page.reload();
-    await until(() => state.count > before, '重新打开以后，进门的头一眼照样去认');
+    await until(() => state.count > seen, '重新打开以后，进门的头一眼照样去认');
     await sleep(700);
     assert.equal(await label(page), '没有新的', '早就记过的句子不再算新的');
+    const again = await inDock(page, 'box');
+    assert.ok(Math.abs(again.x - after.x) < 3 && Math.abs(again.y - after.y) < 3, `重新打开以后按钮还在她放的地方：${JSON.stringify(again)}`);
   } finally {
     await close();
   }
@@ -186,10 +224,37 @@ async function inAFrame() {
     const page = await open(fixture('shell.html'));
     await until(async () => (await label(page)).includes('1 行'), '内嵌框里的游戏被认出来，字记到了最外面那一层的按钮上');
     assert.equal(await page.frames()[1].evaluate(() => Boolean(document.getElementById('coplay-strip'))), false, '内嵌框里面不种按钮');
-    assert.ok(asked.length === 1 && asked[0].image, '认字的那一下是从里面那一层去敲的');
+    assert.ok(asked.length === 1 && asked[0].kind === 'see', '认字的那一下是从里面那一层去敲的');
     assert.equal(await note(page), '', '填过了就不再提醒');
   } finally {
     await close();
+  }
+}
+
+async function oddsAndEnds() {
+  // 没有游戏的页面（游戏站的店面、随便一张网页）：按钮不出来。
+  const quiet = await stage(() => ['旁白：不该有人来问我。']);
+  try {
+    const page = await quiet.open('data:text/html,<title>x</title><p>hi</p>');
+    await until(() => page.evaluate(() => Boolean(document.getElementById('coplay-strip'))), '脚本进了门');
+    await sleep(1200);
+    assert.equal(await inDock(page, 'shown'), 'none', '没有游戏的页面上按钮不出来');
+    assert.equal(quiet.asked.length, 0);
+  } finally {
+    await quiet.close();
+  }
+  // 有的模型不认 max_tokens：头一回被退回来，换个名字再敲，之后一直用新名字。
+  const picky = await stage(count => [`旁白：第 ${count} 屏。`], { picky: true });
+  try {
+    picky.vault.set(CONFIG, JSON.stringify({ base: picky.base, key: 'sk-test-123', model: 'eyes-model' }));
+    const page = await picky.open(fixture('vn.html'));
+    await until(async () => (await label(page)).includes('1 行'), '被退回来一次以后，换了名字，字还是认上了');
+    const game = await page.locator('#stage').boundingBox();
+    await page.touchscreen.tap(game.x + 320, game.y + 120);
+    await until(async () => (await label(page)).includes('2 行'), '下一屏也认上了');
+    assert.deepEqual(picky.asked.map(one => `${one.kind}:${one.limit}`), ['refused:max_tokens', 'see:max_completion_tokens', 'see:max_completion_tokens'], '只被退回来一次，之后都用新名字');
+  } finally {
+    await picky.close();
   }
 }
 
@@ -198,17 +263,19 @@ async function builtFile() {
   const made = buildSoloUserscript();
   const kept = await readFile(SOLO_FILE, 'utf8').catch(() => '');
   assert.equal(kept, made, '仓库里的 solo/coplay-solo.user.js 不是最新的：跑一遍 node eyes/solo.mjs 再提交');
-  for (const need of ['// @inject-into content', '// @grant       GM.getValue', '// @grant       GM.setValue', '// @grant       GM.xmlHttpRequest', '// @run-at      document-start']) {
+  for (const need of ['// @inject-into content', '// @grant       GM.getValue', '// @grant       GM.setValue', '// @grant       GM.xmlHttpRequest', '// @grant       GM_xmlhttpRequest', '// @run-at      document-start', `// @version     ${SOLO_VERSION}`, '// @updateURL   https://raw.githubusercontent.com/']) {
     assert.ok(made.includes(need), `脚本头里要有 ${need}`);
   }
-  assert.ok(!/sk-[A-Za-z0-9]{8,}/.test(made), '脚本里没有钥匙');
+  assert.ok(!/sk-[A-Za-z0-9]{8,}/.test(made) && !/"preset"/.test(made), '脚本里没有钥匙，也没有预先填好的接口');
 }
 
 await builtFile();
 console.log('脚本本身：过（仓库里那一份是最新的，要的本事都写在头上，里面没有钥匙）');
 await onCanvas();
-console.log('第一场：过（没填接口先提醒；填了以后一屏一屏认，筛重复，认她选了哪条；点按钮复制一整段，再点再抄；钥匙不落在网站读得到的地方；账记得住）');
+console.log('第一场：过（没填接口先提醒；填好当场试通，开头那一屏补认；一屏一屏认，筛重复，认她选了哪条；点按钮复制一整段，再点再抄；钥匙不落在网站读得到的地方、填过不再摆出来；按钮拖得走；账和位置都记得住）');
 await onText();
 console.log('第二场：过（字写在网页里的游戏：不填接口也能用，一回接口都不敲，按钮上的字不混进正文）');
 await inAFrame();
 console.log('第三场：过（游戏在内嵌框里：里面那层认字，外面那层记账、管按钮）');
+await oddsAndEnds();
+console.log('第四场：过（没有游戏的页面上按钮不出来；接口不认 max_tokens 时换个名字再敲）');

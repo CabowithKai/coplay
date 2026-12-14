@@ -64,8 +64,8 @@ export function createBook(start = {}) {
     lastTime() { const last = entries[entries.length - 1]; return last ? Date.parse(last.t) || 0 : 0; },
     // 还没讲给他听的那一段。
     untold() { return collapse(entries.slice(told).map(entry => entry.text)); },
-    // 讲到这儿了。回来的是讲到第几行。
-    markTold() { told = entries.length; return told; },
+    // 讲到这儿了。回来的是讲到第几行。upto：只讲到账上的第几行（不给就是讲到最后）；只往前挪，不往回退。
+    markTold(upto = entries.length) { told = Math.max(told, Math.min(Math.floor(Number(upto)) || 0, entries.length)); return told; },
     all() { return collapse(entries.map(entry => entry.text)); },
   };
 }
