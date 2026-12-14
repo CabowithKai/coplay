@@ -172,6 +172,70 @@ async function onThePage() {
     await sleep(1500);
     assert.equal(shots.length, 3, '在那一条上点、打字不算玩游戏，不多递图');
     assert.equal(door.ledger.all().length, 3);
+
+    // 手机上用手指点那一栏（屏幕键盘会弹出来的那种点法）。苹果手机一对焦就滚页面，要把输入框挪到键盘上方那块空地的正中，游戏框常被滚出窗口。
+    // 所以：那一条得赶在对焦之前先钉到窗口上半截；打字的时候不跟着游戏框走，游戏框出了窗口也不收；刚对焦时页面被滚走了，要滚回来。
+    const field = () => page.evaluate(() => {
+      const root = document.getElementById('coplay-strip').shadowRoot;
+      const input = root.querySelector('input');
+      const box = input.getBoundingClientRect();
+      return { focused: root.activeElement === input, strip: window.__coplayStrip.rect(), x: box.left + box.width / 2, middle: box.top + box.height / 2, tall: window.visualViewport.height, scrolled: Math.round(window.scrollY), stage: window.__coplayFindStage() };
+    });
+    await page.evaluate(() => {
+      document.body.style.minHeight = '3000px';
+      const input = document.getElementById('coplay-strip').shadowRoot.querySelector('input');
+      input.blur();
+      input.addEventListener('focus', () => { window.__atFocus = window.__coplayStrip.rect().y; }, { once: true });
+    });
+    await sleep(500);
+    const rest = await field();
+    assert.ok(!rest.focused && rest.strip.y >= where.game.bottom, '没在打字的时候，它在游戏框正下方');
+    await page.touchscreen.tap(rest.x, rest.middle);
+    await sleep(200);
+    const typing = await field();
+    assert.ok(typing.focused, '手指点那一栏，焦点落进去');
+    assert.ok(Math.abs(typing.middle - typing.tall * 0.26) < 3, `输入框钉在窗口上半截：它的正中在 ${Math.round(typing.middle)}，窗口高 ${typing.tall}`);
+    assert.ok(Math.abs(typing.strip.y - rest.strip.y) > 20, '它从游戏框底下挪开了');
+    assert.ok(Math.abs(await page.evaluate(() => window.__atFocus) - typing.strip.y) < 1, '是先挪好、再对焦的');
+
+    await sleep(1300); // 过了刚对焦的那一阵
+    await page.evaluate(() => window.scrollTo(0, 700)); // 页面被滚走，游戏框出了窗口
+    await sleep(500);
+    const away = await field();
+    assert.equal(away.stage, null, '游戏框滚出窗口了');
+    assert.ok(away.focused && away.strip, '打着字的时候，游戏框出了窗口，那一条也不收，焦点还在');
+    assert.ok(Math.abs(away.strip.y - typing.strip.y) < 1, '它钉在窗口上，不跟着游戏框走');
+    const told = fetch(`${base}/wait`, { headers }).then(response => response.text());
+    await page.keyboard.type('手指点的');
+    await page.keyboard.press('Enter');
+    assert.match(await told, /【她说】手指点的/, '这时候打的话照样到他手里');
+
+    await page.evaluate(() => document.getElementById('coplay-strip').shadowRoot.querySelector('input').blur());
+    await sleep(500);
+    assert.equal((await field()).strip, null, '打完了（键盘收了），游戏框不在窗口里，那一条照平常收起来');
+    await page.evaluate(() => window.scrollTo(0, 40));
+    await sleep(500);
+    const back = await field();
+    assert.ok(back.strip && back.strip.y >= back.stage.y + back.stage.height, '滚回来，它回到游戏框正下方');
+
+    await page.touchscreen.tap(back.x, back.middle);
+    await page.evaluate(() => window.scrollTo(0, 400)); // 学苹果手机刚对焦时自己滚的那一下
+    await sleep(1400);
+    const settled = await field();
+    assert.ok(settled.focused && settled.scrolled === 40, `刚对焦时页面被滚走了，会滚回原来的地方（现在滚到 ${settled.scrolled}）`);
+
+    // 手指按在那一栏上划走（是在滚页面，不是点）：不对焦，不弹键盘。
+    await page.evaluate(() => document.getElementById('coplay-strip').shadowRoot.querySelector('input').blur());
+    await sleep(500);
+    const swipe = await field();
+    await page.evaluate(({ x, y }) => {
+      const input = document.getElementById('coplay-strip').shadowRoot.querySelector('input');
+      const finger = (type, dy) => input.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, composed: true, changedTouches: [new Touch({ identifier: 7, target: input, clientX: x, clientY: y + dy })] }));
+      finger('touchstart', 0);
+      finger('touchend', -120);
+    }, { x: swipe.x, y: swipe.middle });
+    await sleep(300);
+    assert.ok(!(await field()).focused, '按在那一栏上划走不算点，不对焦');
   } finally {
     await close();
   }

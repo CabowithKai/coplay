@@ -216,7 +216,11 @@ async function theStrip() {
       return { above: Math.round(box.top - last.top), below: Math.round(last.bottom - box.bottom), tall: Math.round(last.height), room: Math.round(box.height) };
     });
     const said = line => `这一句高 ${line.tall}，话区高 ${line.room}，上头出去 ${line.above}，底下出去 ${line.below}`;
-    await page.evaluate(() => { window.__keepStage = window.__coplayFindStage; window.__coplayFindStage = () => null; });
+    await page.evaluate(() => {
+      document.getElementById('coplay-strip').shadowRoot.querySelector('input').blur(); // 她还在小框里打字的话，那一条是不收的
+      window.__keepStage = window.__coplayFindStage;
+      window.__coplayFindStage = () => null;
+    });
     await sleep(800); // 等它自己每隔一会儿摆一回的那一下，把那一条收起来
     assert.equal(await page.evaluate(() => window.__coplayStrip.rect()), null, '游戏没了，那一条收起来');
     await page.evaluate(items => {

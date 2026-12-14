@@ -1,6 +1,6 @@
 {
   "name": "coplay",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "和你的 AI 一起玩文字游戏：他能同步看到剧情，在游戏里和你聊天，一起商量选哪个选项",
   "private": true,
   "license": "MIT",

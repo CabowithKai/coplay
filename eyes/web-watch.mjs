@@ -121,6 +121,7 @@ function plantEars() {
 // 位置认准了就不挪：游戏框正下方放得下就待下方，放不下待正上方，都放不下才压在窗口底边上（那时眼睛会把它那一块涂黑，不当游戏的字）。
 // 待定了一边，只要那一边还放得下就一直待着；真放不下了才换，要去的那一边还得宽裕出一截，免得卡在门槛上来回蹦。
 // 游戏全屏的时候它不出来。
+// 她用手指点了小框、正在打字的时候（手机上屏幕键盘弹着），它换一种摆法：钉在窗口上半截，不跟着游戏框走，游戏框滚出了窗口也不收；打完了再回去。
 export function plantStrip() {
   if (window.top !== window || window.__coplayStrip) return;
   const GAP = 6; // 跟游戏框隔开多少
@@ -131,7 +132,7 @@ export function plantStrip() {
   // 这一条上的东西都是静的：没有一闪一闪的小圆点，没有慢慢变淡，旧的一句直接换成浅一号的颜色。
   // 有的手机上（我们碰上的是一台安卓手机上的 Edge），浏览器一替网页播这种小动画，这一条底下就会闪出一块半透明的方块，盖在网页上。
   root.innerHTML = `<style>
-    .bar { position: fixed; z-index: 2147483647; box-sizing: border-box; display: none; flex-direction: column; gap: 0.35em; padding: 0.6em 0.85em;
+    .bar { position: fixed; z-index: 2147483647; box-sizing: border-box; display: none; flex-direction: column; gap: 0.35em; padding: 0.6em 0.85em; touch-action: manipulation;
       background: #f6efe1; border: 0.12em solid #b9a283; border-radius: 0.7em; box-shadow: 0 0.12em 0.6em rgba(70, 50, 30, 0.22);
       font: 16px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #3b2f25; }
     .lines { position: relative; flex: none; min-width: 0; height: calc(6em + 0.54em); display: flex; flex-direction: column; gap: 0.18em;
@@ -156,7 +157,7 @@ export function plantStrip() {
       background: #f6efe1; border: 0.12em solid #b9a283; border-radius: 0.7em; box-shadow: 0 0.12em 0.6em rgba(70, 50, 30, 0.22);
       font: 14px/1.5 "LXGW WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; color: #8a745a; }
   </style>
-  <div class="bar"><div class="lines"><div class="line hint">他的话会落在这儿。</div></div><div class="status"><i></i><span></span></div><input placeholder="跟他说…" maxlength="300"></div><div class="tag">他在。游戏一开始，便签就出来。</div>`;
+  <div class="bar"><div class="lines"><div class="line hint">他的话会落在这儿。</div></div><div class="status"><i></i><span></span></div><input placeholder="跟他说…" maxlength="300" enterkeyhint="send"></div><div class="tag">他在。游戏一开始，便签就出来。</div>`;
   const bar = root.querySelector('.bar');
   const lines = root.querySelector('.lines');
   const input = root.querySelector('input');
@@ -171,12 +172,22 @@ export function plantStrip() {
   // 不然露出来的是最旧的那几行，最新一句被切在底下。
   const settle = () => { lines.scrollTop = lines.lastElementChild?.offsetTop ?? 0; };
   let shaped = ''; // 上一回对的时候，字号和宽窄是多少
+  // 她用手指点了小框、正在里头打字的时候，那一条的顶离“眼下看得见的那块窗口”的顶多远；没在这样打字就是 null。
+  // 为什么要钉：苹果手机上，手指点进输入框，浏览器会自己把页面放大、再滚一截，要把输入框挪到键盘上方那块空地的正中。
+  // 页面一滚，游戏框出了窗口，那一条照平常的规矩会把自己收起来，输入框跟着没了，键盘也就落回去，只剩页面白白滑下去一截。
+  let pin = null;
+  // 眼下看得见的那块窗口：顶在哪儿、多高。键盘弹出来的时候它会变矮，也可能在整张窗口里往下挪。
+  const sight = () => { const view = window.visualViewport; return view ? { top: view.offsetTop, tall: view.height } : { top: 0, tall: window.innerHeight }; };
+  // 手机上开着“访问电脑版”的时候，整张网页是缩小了塞进屏幕的，缩了多少倍。
+  const shrink = () => Math.min(5, Math.max(1, window.innerWidth / ((window.screen && window.screen.width) || window.innerWidth)));
 
   function place() {
     const stage = window.__coplayFindStage ? window.__coplayFindStage() : null;
-    // 手机上开着“访问电脑版”的时候，整张网页是缩小了塞进屏幕的，字要跟着放大回来，不然小得看不清。
-    const shrunk = Math.min(3.5, Math.max(1, window.innerWidth / ((window.screen && window.screen.width) || window.innerWidth)));
-    if (!stage || document.fullscreenElement) {
+    // 整张网页缩小了多少，字就跟着放大多少，不然小得看不清。
+    const shrunk = shrink();
+    const writing = bar.style.display === 'flex' && root.activeElement === input; // 她正在小框里打字
+    if (!writing) pin = null;
+    if ((!stage || document.fullscreenElement) && !writing) {
       bar.style.display = 'none';
       // 页面上还没有游戏（多半是停在封面上，还没点开始）：进门后的头几秒露一个小标签。
       // 她一看就知道脚本装上了、他在等着，不会以为眼睛丢了。过几秒自己收起来，不碍事。
@@ -189,12 +200,22 @@ export function plantStrip() {
     const hidden = bar.style.display !== 'flex';
     tag.style.display = 'none';
     bar.style.display = 'flex';
-    bar.style.fontSize = `${Math.round(16 * shrunk)}px`;
-    bar.style.left = `${stage.x}px`;
-    bar.style.width = `${stage.width}px`;
-    const shape = `${bar.style.fontSize} ${Math.round(stage.width)}`;
+    // 往上取整：苹果手机见输入框里的字不到十六个点大，对焦时会自作主张把页面放大。
+    bar.style.fontSize = `${Math.ceil(16 * shrunk)}px`;
+    if (stage) {
+      bar.style.left = `${stage.x}px`;
+      bar.style.width = `${stage.width}px`;
+    }
+    const shape = `${bar.style.fontSize} ${Math.round(parseFloat(bar.style.width) || 0)}`;
     if (hidden || shape !== shaped) { shaped = shape; settle(); }
     const height = bar.offsetHeight;
+    if (pin !== null) {
+      // 钉着的时候只认窗口。键盘出来以后要是连小框都盖住了（屏幕太矮，比如横着拿），就再往上提到小框露出来为止，上面几行话出了窗口也认了。
+      const view = sight();
+      bar.style.top = `${view.top + Math.min(pin, view.tall - height - GAP)}px`;
+      return;
+    }
+    if (!stage) return; // 打着字，游戏框滚出了窗口：留在原地，不收
     // 每一边把它摆下去以后还剩多少地方。
     const room = { below: stage.viewHeight - (stage.y + stage.height) - height, above: stage.y - height };
     const staying = (side === 'below' || side === 'above') && room[side] >= GAP;
@@ -249,11 +270,41 @@ export function plantStrip() {
     try { window.coplaySay(text); } catch { /* 够不着就算了 */ }
   });
 
+  // 手指点小框：这一下不交给浏览器，我们自己来。先把那一条钉到窗口上半截（键盘加上它头上那一排大约占掉窗口下面一半，
+  // 小框的正中摆在离窗口顶四分之一多一点的地方，正好在剩下那块空地的中间），再让小框拿焦点。
+  // 在苹果手机上试过：浏览器自己对焦的话，页面会被放大、滚走；我们在手指抬起的这一下里替它对焦，页面就原地不动，键盘照样出来。
+  let down = null;
+  input.addEventListener('touchstart', event => { const touch = event.changedTouches[0]; down = touch ? { x: touch.clientX, y: touch.clientY } : null; }, { passive: true });
+  input.addEventListener('touchend', event => {
+    const touch = event.changedTouches[0];
+    const tapped = down && touch && Math.hypot(touch.clientX - down.x, touch.clientY - down.y) < 12 * shrink(); // 按着划走的是在滚页面，不算点
+    down = null;
+    if (!tapped || !event.cancelable || root.activeElement === input) return; // 已经在打字了：这一下是挪光标，照常
+    event.preventDefault(); // 先不让浏览器自己去对焦，等挪好了我们来
+    const view = sight();
+    const box = bar.getBoundingClientRect();
+    const field = input.getBoundingClientRect();
+    const home = { x: window.scrollX, y: window.scrollY };
+    pin = Math.max(GAP, view.tall * 0.26 - (field.top + field.height / 2 - box.top));
+    bar.style.top = `${view.top + pin}px`;
+    input.focus({ preventScroll: true });
+    place(); // 焦点要是没落进去，这一下会把它放回平常的地方
+    // 万一页面还是被滚走了：那一条已经钉在窗口上，页面没必要动，滚回原来的地方。
+    for (const wait of [350, 700, 1100]) {
+      setTimeout(() => {
+        if (root.activeElement !== input) return;
+        if (Math.abs(window.scrollX - home.x) > 2 || Math.abs(window.scrollY - home.y) > 2) window.scrollTo(home.x, home.y);
+      }, wait);
+    }
+  }, { passive: false });
+  input.addEventListener('blur', () => setTimeout(place, 0)); // 打完了（键盘收了）：回平常的地方
+
   const mount = () => { (document.body || document.documentElement).append(host); place(); };
   if (document.body) mount(); else window.addEventListener('DOMContentLoaded', mount);
   setInterval(place, 300);
   window.addEventListener('scroll', place, { passive: true });
   window.addEventListener('resize', place);
+  if (window.visualViewport) for (const type of ['resize', 'scroll']) window.visualViewport.addEventListener(type, place);
 }
 
 // 她点的那一下，落在游戏那一块的什么位置（0 到 1）。点在游戏框外面就是 null。
