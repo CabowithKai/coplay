@@ -71,7 +71,7 @@ export function soloCore(kit) {
 
   // 去敲接口。content 是交给模型的那几样（一段话，外加一张图）。
   function knock(cfg, content, maxTokens) {
-    const url = `${String(cfg.base).replace(/\/$/, '')}/chat/completions`;
+    const url = cfg.url || `${String(cfg.base).replace(/\/$/, '')}/chat/completions`; // url：试验时点名整条地址
     const body = JSON.stringify({ model: cfg.model, max_tokens: maxTokens, messages: [{ role: 'user', content }] });
     const headers = { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` };
     const read = text => {
